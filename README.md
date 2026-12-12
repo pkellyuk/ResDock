@@ -10,6 +10,8 @@ Use **⋮ → Dock settings…** or run the launcher again to open settings even
 
 | Setting | Behavior |
 | --- | --- |
+| Theme | Blue (original), Dark, Light or Glass. The dock previews each selection immediately. With Blue selected, enable **Use Windows accent color with Blue** to tint the surface, Start symbol, badge and selection using the current Windows accent. This is off by default and updates on the next sampling cycle. Glass uses translucent tinted layers and a highlight, with no backdrop capture or live blur. |
+| Start height reduction | Subtract 0–68 device-independent pixels from the usual height while Start or Search is open. Defaults to 20, with a minimum resulting height of 40. Choose zero to disable shrinking. |
 | Dodge windows | Off by default. Checks the usual dock rectangle against visible window frames, including maximized windows. It ignores ResDock, desktop surfaces, taskbars, minimized and DWM-cloaked windows, and some non-activating overlays. It reserves no space. Brief overlaps and transitions are filtered. |
 | Stay on top | On by default and independent of dodge. Turning it off permits other windows to cover the dock. Revealing a dodged dock temporarily brings it forward. |
 | Position | Work area places the dock above the Windows taskbar by default. Physical screen edge can overlap the native taskbar. Both use the primary display. |
@@ -40,6 +42,8 @@ Drag one or more desktop or File Explorer items anywhere onto ResDock. A turquoi
 
 - Start, Search and Task View use Win, Win+S and Win+Tab. The sliders use Win+A and the clock uses Win+N. Release modifier keys before clicking.
 - Click a closed pin to launch. Click one window to focus, minimize or restore. Multiple windows get a count badge and title picker. Scroll over a group to cycle windows. If the strip overflows, scrolling moves the strip instead.
+- The monitor with a cyan pulse on the right opens Windows Task Manager (Ctrl+Shift+Esc).
+- Right-click a running app and choose **Close window**. For multiple windows, choose **Close — window title** to close just that window. The app handles save prompts and cancellation. Apps that minimize to the tray can keep running. Windows can block requests to elevated apps.
 - Right-click an app for its windows, launch, pin, unpin and move left/right commands. Middle-click requests another launch. Apps decide whether to create a new window.
 - Hover for aggregate figures. Cyan shows CPU across logical processors and violet shows working set as a fraction of physical RAM. Both lengths use square-root scaling so small readings stay visible. The tooltip gives actual CPU percent and MiB. Sampling runs about every 1.5 seconds. CPU needs two samples.
 - The chevron opens Explorer's native hidden icons. Right-click it to focus the full notification area with Win+B, then use arrow keys. Visible tray icons remain on the native bar.
@@ -47,7 +51,7 @@ Drag one or more desktop or File Explorer items anywhere onto ResDock. A turquoi
 
 ## Start, Search and hosted apps
 
-When Start or Search is in the foreground, ResDock measures the shell panel and temporarily fits the dock below it with a five-unit gap. If the panel reaches the screen bottom or the native taskbar occupies that space, ResDock tries the wider side of the panel, then centers itself again when the panel closes. Very narrow displays, full-screen panels and other shell hosts may leave insufficient space. The saved size and gap stay unchanged.
+Start and Search keep the dock horizontally centered. The setting controls the reduction in logical pixels, using the same units as Dock height. A 59-unit dock with a 20-unit reduction reaches the 40-unit minimum. ResDock can temporarily use the bottom gap for clearance. Closing the panel restores the normal scale and gap. When the shell panel reaches the bottom of the reclaimed screen, it can share space with the dock. ResDock keeps the selected scale and center in that case.
 
 For ApplicationFrameHost windows, the dock reads the AppUserModelID from the window or a hosted child process, then asks Windows AppsFolder for a localized label and icon. The original frame handle and owning PID remain the activation target. Resource figures aggregate accessible processes with the matching app identity. Unresolved frames fall back to the host executable. Existing pins for the generic host cannot identify a specific app. Unpin those and pin the named app instead.
 
@@ -95,13 +99,15 @@ On the test desktop both checks passed, including measured heights of 52, 76 and
 
 With Settings and Xbox open, run the executable with --app-test. It inspects hosted frames, including cloaked frames for this test only, and writes diagnostics under %TEMP% (ResDock-apps.txt and ResDock-icon-*.png). It does not activate the windows. Exit 14 means no resolved frame or a failed check.
 
-On build 26300 the test returned distinct Settings and Xbox icons, groups and working sets. The live dock opened eight enabled native overflow buttons with the taskbar hidden. Invoking Start opened a SearchHost panel. At 175% scaling the panel ended at pixel 2076, the dock surface began around 2085, and its original dimensions returned on dismissal. Activation on other virtual desktops and other Windows builds still need separate checks.
+On build 26300 the test returned distinct Settings and Xbox icons, groups and working sets. The live dock opened eight enabled native overflow buttons with the taskbar hidden. Invoking Start opened a SearchHost panel. On the 3840-wide display at 175% scaling, the midpoint of the outer buttons stayed at 1920.5 pixels before, during and after Start. The dock returned to its usual size and gap on dismissal. Activation on other virtual desktops and other Windows builds still need separate checks.
 
-### Maximization checks
+### Window controls, icons and maximization
+
+The behavior test checks live preview, cancellation, theme persistence and Start reductions of 0, 20, 27 and 68 with isolated settings. It also writes dock renders for the four themes to the temporary directory. The test uses disposable windows to check canceling, targeting one member of a group, closing the only window and rejecting stale handles. It also checks the dock and settings icons. The custom icon contains ten sizes from 16 through 256 pixels. Run Assets\BuildIcon.ps1 with Windows PowerShell to regenerate Assets\ResDock.ico from the vector source, then rebuild.
 
 With ResDock closed, run --area-test on a standard desktop with a visible bottom taskbar. It briefly suppresses the bar and measures a disposable maximized window both before and after the change. It also terminates a disposable helper owner to test recovery. Exit 15 indicates an unsupported starting layout. Results append to %TEMP%\ResDock-behavior.txt.
 
-On the test display, existing and newly maximized frames reached pixel 2160 during suppression. Normal and crash recovery both returned them to 2076. With the reclaimed space, Start extended to the bottom, and the dock moved beside it without overlap. Multiple monitors and third-party app bars still need live testing.
+On the test display, existing and newly maximized frames reached pixel 2160 during suppression. Normal and crash recovery both returned them to 2076. With the reclaimed space, Start extended to the bottom and the dock remained centered. The Task Manager button launched the system application. Multiple monitors and third-party app bars still need live testing.
 
 ## Parity backlog
 
@@ -109,7 +115,7 @@ On the test display, existing and newly maximized frames reached pixel 2160 duri
 | --- | --- |
 | App identity | Improve unresolved frames, profiles, document shortcuts and direct package launches. The dock skips inaccessible, cloaked, untitled and most owned/tool windows. |
 | Metrics | Include helper executables and handle inaccessible processes. Same-path background processes count even without visible windows. Summed working sets can double-count shared pages. |
-| Pins and switching | Drag reordering, independent running order, native pin import, previews, jump lists, close actions, progress and attention badges. Validate foreground restrictions for elevated apps. |
+| Pins and switching | Drag reordering, independent running order, native pin import, previews, jump lists, progress and attention badges. Validate foreground restrictions for elevated apps. |
 | Shell | Direct visible tray controls, localization, notification badges, volume/network status, Widgets status, Show Desktop edge and peek. Verify shortcut behavior, keyboard navigation, Win+number and accessibility. |
 | Displays | Per-monitor placement and filtering, mixed DPI, desktop changes, full-screen exceptions and native auto-hide compatibility. |
 | Recovery | Test Explorer restarts, helper loss and system sleep. Simultaneous termination of both processes can defeat the watchdog. |

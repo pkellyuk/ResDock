@@ -12,28 +12,38 @@ public partial class SettingsWindow : Window
         this.commit = commit;
         MaxHeight = SystemParameters.WorkArea.Height - 20;
         InitializeComponent();
+        ThemePicker.ItemsSource = DockTheme.Themes.Keys;
         Populate(value);
+        FollowAccent.Click += (_, _) => Preview();
+        ThemePicker.SelectionChanged += (_, _) => Preview();
         Gap.ValueChanged += (_, _) => Preview();
+        Reduction.ValueChanged += (_, _) => Preview();
         SizeSlider.ValueChanged += (_, _) => Preview();
         Stay.Click += (_, _) => Preview();
         Anchor.SelectionChanged += (_, _) => Preview();
     }
     void Populate(DockOptions v)
     {
+        ThemePicker.SelectedItem = v.Theme;
+        FollowAccent.IsChecked = v.FollowAccent;
         Stay.IsChecked = v.StayOnTop;
         Dodge.IsChecked = v.Dodge;
         Suppress.IsChecked = v.HideTaskbar;
         Anchor.SelectedIndex = v.ScreenEdge ? 1 : 0;
         Gap.Value = v.Gap;
         SizeSlider.Value = v.Height;
+        Reduction.Value = v.StartReduction;
         Preview();
     }
     DockOptions Values => new(Dodge.IsChecked == true, Stay.IsChecked == true, Anchor.SelectedIndex == 1,
-        (int)Gap.Value, (int)SizeSlider.Value, Suppress.IsChecked == true);
+        (int)Gap.Value, (int)SizeSlider.Value, Suppress.IsChecked == true, (int)Reduction.Value, ThemePicker.SelectedItem as string ?? "Blue", FollowAccent.IsChecked == true);
     void Preview()
     {
+        FollowAccent.IsEnabled = Values.Theme == "Blue";
         GapValue.Text = $"{Values.Gap} DIP";
         HeightValue.Text = $"{Values.Height} DIP";
+        ReductionValue.Text = $"{Values.StartReduction} DIP";
+        ReductionHint.Text = $"Height with Start or Search open · {Values.StartHeight} DIP. Set reduction to zero to keep the usual height. Minimum height is 40 DIP.";
         preview(Values with { Dodge = false });
     }
     void Defaults(object sender, RoutedEventArgs e) => Populate(new());

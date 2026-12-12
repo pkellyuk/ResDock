@@ -106,6 +106,22 @@ static partial class Desktop
         return windows;
     }
 
+    [DllImport("user32", SetLastError = true)]
+    static extern bool PostMessageW(nint hwnd, uint message, nint wParam, nint lParam);
+
+    internal static bool RequestClose(AppWindow target)
+    {
+        // Address the original top-level frame, including for hosted apps.
+        // WM_CLOSE lets the application prompt for saves or veto the request.
+        const uint WM_CLOSE = 0x0010;
+        GetWindowThreadProcessId(target.Handle, out var pid);
+        if (pid == 0 || pid != target.Pid || !Shell.IsWindowVisible(target.Handle)) return false;
+        if (DwmGetWindowAttribute(target.Handle, 14, out int cloaked, 4) == 0 && cloaked != 0) return false;
+        if (Desktop.IsPackage(target.Path) &&
+            !string.Equals(FrameApp(target.Handle, pid), target.Path, StringComparison.OrdinalIgnoreCase)) return false;
+        return PostMessageW(target.Handle, WM_CLOSE, 0, 0);
+    }
+
     public static bool Activate(AppWindow target, bool minimize)
     {
         var h = target.Handle;

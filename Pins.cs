@@ -104,11 +104,9 @@ public partial class DockWindow
     readonly TextBlock notice = new() { Foreground = Brushes.White, FontSize = 13 };
     readonly DispatcherTimer dismiss = new() { Interval = TimeSpan.FromSeconds(2.5) };
     Popup dropNotice = null!;
-    Brush normalBorder = null!;
 
     void EnablePinDrops()
     {
-        normalBorder = Surface.BorderBrush;
         dropNotice = new Popup
         {
             PlacementTarget = Surface,
@@ -125,6 +123,8 @@ public partial class DockWindow
                 Child = notice
             }
         };
+        notice.SetResourceReference(TextBlock.ForegroundProperty, "DockText");
+        ((Border)dropNotice.Child).SetResourceReference(Border.BackgroundProperty, "DockPopup");
         dismiss.Tick += (_, _) => HideNotice();
         Closed += (_, _) => HideNotice();
         AllowDrop = true;
@@ -142,7 +142,7 @@ public partial class DockWindow
     {
         dismiss.Stop();
         dropNotice.IsOpen = false;
-        Surface.BorderBrush = normalBorder;
+        Surface.SetResourceReference(Border.BorderBrushProperty, "DockRim");
     }
 
     void DragFeedback(object sender, DragEventArgs e)
@@ -151,7 +151,7 @@ public partial class DockWindow
         e.Effects = Pins.Effect(e.Data, e.AllowedEffects);
         dismiss.Stop();
         bool valid = e.Effects != DragDropEffects.None;
-        Surface.BorderBrush = valid ? Brushes.Turquoise : normalBorder;
+        Surface.SetResourceReference(Border.BorderBrushProperty, valid ? "DockCpu" : "DockRim");
         notice.Text = valid ? "Release to pin to ResDock" : "Drag files, folders or shortcuts from Explorer";
         dropNotice.IsOpen = true;
     }

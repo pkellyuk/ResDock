@@ -8,9 +8,16 @@ using System.Windows.Threading;
 
 namespace ResDock;
 
-internal record DockOptions(bool Dodge = false, bool StayOnTop = true, bool ScreenEdge = false, int Gap = 12, int Height = 76, bool HideTaskbar = false)
+internal record DockOptions(bool Dodge = false, bool StayOnTop = true, bool ScreenEdge = false, int Gap = 12, int Height = 76, bool HideTaskbar = false, int StartReduction = 20, string Theme = "Blue", bool FollowAccent = false)
 {
-    public DockOptions Validated() => this with { Gap = Math.Clamp(Gap, 0, 32), Height = Math.Clamp(Height, 52, 108) };
+    public DockOptions Validated() => this with
+    {
+        Gap = Math.Clamp(Gap, 0, 32),
+        Height = Math.Clamp(Height, 52, 108),
+        StartReduction = Math.Clamp(StartReduction, 0, 68),
+        Theme = Theme != null && DockTheme.Themes.ContainsKey(Theme) ? Theme : "Blue"
+    };
+    internal int StartHeight => Math.Max(40, Height - StartReduction);
 }
 
 internal sealed class Preferences(string? path = null)
@@ -135,9 +142,21 @@ public partial class DockWindow
     int openMenus;
     internal Rect Footprint => new(Surface.PointToScreen(new Point(0, 0)), Surface.PointToScreen(new Point(Surface.ActualWidth, Surface.ActualHeight)));
 
+    void RefreshTheme()
+    {
+        var resources = Application.Current.Resources;
+        var palette = DockTheme.Themes[options.Theme];
+        if (options.Theme == "Blue" && options.FollowAccent)
+            palette = palette.Tinted(DockTheme.WindowsAccent());
+        if (Equals(resources["CurrentDockTheme"], palette)) return;
+        palette.Apply(resources);
+        resources["CurrentDockTheme"] = palette;
+    }
+
     internal void Configure(DockOptions value)
     {
         options = value.Validated();
+        RefreshTheme();
         dodge = new();
         Topmost = options.StayOnTop;
         Opacity = 1;
@@ -145,7 +164,6 @@ public partial class DockWindow
         dodgeTimer.Start();
     }
 
-    Rect? activePanel;
     double? panelBottom;
     long lastPanel;
     internal void UpdatePanel()
@@ -160,8 +178,12 @@ public partial class DockWindow
             lastPanel = Environment.TickCount64;
         }
         else if (panelBottom != null && Environment.TickCount64 - lastPanel < 180) return;
-        if (bottom == panelBottom && panel == activePanel) return;
-        activePanel = panel;
+        SetPanelBottom(bottom);
+    }
+
+    internal void SetPanelBottom(double? bottom)
+    {
+        if (bottom == panelBottom) return;
         panelBottom = bottom;
         Position();
     }
@@ -182,38 +204,25 @@ public partial class DockWindow
     void Position()
     {
         var area = options.ScreenEdge ? new Rect(0, 0, SystemParameters.PrimaryScreenWidth, SystemParameters.PrimaryScreenHeight) : CurrentWorkArea();
-        double height = options.Height;
+        // Keep the native window and scroll viewport at their normal size.
+        // Only scale the visible surface, around its bottom center.
         double anchor = area.Bottom - options.Gap;
-        if (panelBottom is double bottom && anchor - height < bottom + 5)
+        double scale = Math.Min(options.Height / 76d, Math.Max(0.1, (area.Width - 32) / 498));
+        double ratio = 1;
+        if (panelBottom is double bottom)
         {
-            // Prefer the normal work area. With suppression enabled we can
-            // also use the space Explorer still reserves for the hidden bar.
-            double limit = options.HideTaskbar || options.ScreenEdge ? SystemParameters.PrimaryScreenHeight : area.Bottom;
-            if (limit - bottom >= 32)
-            {
-                anchor = Math.Max(anchor, Math.Min(limit, bottom + 5 + height));
-                height = Math.Min(height, anchor - bottom - 5);
-            }
-            else
-            {
-                // No usable strip below the panel without covering the taskbar.
-                // Place a compact row in the free margin beside the panel.
-                if (activePanel is Rect panel)
-                {
-                    double dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
-                    double left = panel.Left / dpi - area.Left;
-                    double right = area.Right - panel.Right / dpi;
-                    double width = Math.Max(left, right) - 8;
-                    if (width >= 285) area = new Rect(left >= right ? area.Left : area.Right - width, area.Top, width, area.Height);
-                }
-            }
+            ratio = (double)options.StartHeight / options.Height;
+            // Use available gap for clearance without leaving the chosen area.
+            // Never move sideways or shrink further to chase the panel bounds.
+            anchor = Math.Clamp(bottom + 5 + 76 * scale * ratio, anchor, area.Bottom);
         }
-        var scale = Math.Min(height / 76d, Math.Max(0.1, (area.Width - 32) / 456));
+        if (PanelScale.RenderTransform is not ScaleTransform visual || visual.ScaleX != ratio)
+            PanelScale.RenderTransform = new ScaleTransform(ratio, ratio);
         if (Surface.LayoutTransform is not ScaleTransform current || current.ScaleX != scale)
             Surface.LayoutTransform = new ScaleTransform(scale, scale);
-        Strip.MaxWidth = Math.Max(56, (area.Width - 32) / scale - 384);
+        Strip.MaxWidth = Math.Max(56, (area.Width - 32) / scale - 426);
         Left = area.Left + (area.Width - ActualWidth) / 2;
-        Top = anchor - ActualHeight + Surface.Margin.Bottom;
+        Top = anchor - ActualHeight + PanelScale.Margin.Bottom;
     }
 
     internal void CheckDodge()

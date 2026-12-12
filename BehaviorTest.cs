@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 namespace ResDock;
 
 static class BehaviorTest
@@ -13,6 +14,46 @@ static class BehaviorTest
         File.AppendAllText(log, (ok ? "PASS " : "FAIL ") + name + "\n");
         if (!ok) throw new InvalidOperationException(name);
     }
+    static async Task CheckClose(DockWindow dock)
+    {
+        // Use only this test process's own disposable windows.
+        Window Make(string title) => new()
+        {
+            Title = title,
+            Width = 240,
+            Height = 100,
+            ShowActivated = false,
+            ShowInTaskbar = false
+        };
+        var first = Make("ResDock sample A");
+        var second = Make("ResDock sample B");
+        first.Show();
+        second.Show();
+        AppWindow Target(Window w) => new(new WindowInteropHelper(w).Handle,
+            (uint)Environment.ProcessId, Environment.ProcessPath!, w.Title);
+        var a = Target(first);
+        var b = Target(second);
+        var tile = new Tile(Environment.ProcessPath!) { Windows = [a, b] };
+        int requests = 0;
+        first.Closing += (_, e) => e.Cancel = ++requests == 1;
+        async Task Click(string label)
+        {
+            var menu = dock.AppMenu(tile);
+            var action = menu.Items.OfType<MenuItem>().Single(i =>
+                System.Windows.Automation.AutomationProperties.GetName(i) == label);
+            action.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            await Task.Delay(200);
+        }
+        Check(!Desktop.RequestClose(a with { Pid = 0 }), "reject stale owner");
+        await Click("Close — " + first.Title);
+        Check(requests == 1 && first.IsVisible && second.IsVisible, "cancel close keeps both windows");
+        await Click("Close — " + first.Title);
+        Check(requests == 2 && !first.IsVisible && second.IsVisible, "close only selected window");
+        tile.Windows = [b];
+        await Click("Close window");
+        Check(!second.IsVisible && !Desktop.RequestClose(b), "single close and stale handle");
+    }
+
     public static int Run()
     {
         File.WriteAllText(log, "");
@@ -27,7 +68,9 @@ static class BehaviorTest
                 await Task.Delay(600);
                 var dpi = VisualTreeHelper.GetDpi(dock).DpiScaleY;
                 Check(prefs.Load() == new DockOptions(), "safe defaults");
-                var changed = new DockOptions(true, false, true, 0, 108, true);
+                File.WriteAllText(Path.Combine(root, "settings.json"), "{\"Height\":59,\"Gap\":5,\"Dodge\":true}");
+                Check(prefs.Load() == new DockOptions(true, true, false, 5, 59), "old settings default to 20 DIP reduction");
+                var changed = new DockOptions(true, false, true, 0, 108, true, 0);
                 prefs.Save(changed);
                 Check(prefs.Load() == changed, "all settings round trip");
                 prefs.Save(new());
@@ -43,9 +86,59 @@ static class BehaviorTest
                     Check(Math.Abs(rect.Bottom / dpi - target) < 1.5 && Math.Abs(rect.Height / dpi - opt.Height) < 2 &&
                         dock.Topmost == opt.StayOnTop, $"bottom {rect.Bottom / dpi:F1} target {target:F1}, height {rect.Height / dpi:F1} target {opt.Height}, topmost {dock.Topmost}");
                 }
+                foreach (var opt in new[] { new DockOptions(Height: 59, Gap: 5), new DockOptions(StartReduction: 0),
+                    new DockOptions(ScreenEdge: true, Height: 108, Gap: 0, StartReduction: 27), new DockOptions(Height: 52, StartReduction: 68) })
+                {
+                    dock.Configure(opt);
+                    await Task.Delay(120);
+                    var normal = dock.Footprint;
+                    var center = normal.Left + normal.Width / 2;
+                    dock.SetPanelBottom(SystemParameters.PrimaryScreenHeight);
+                    dock.UpdateLayout();
+                    var compact = dock.Footprint;
+                    Check(Math.Abs(compact.Left + compact.Width / 2 - center) < 1.5 &&
+                        Math.Abs(compact.Height / dpi - opt.StartHeight) < 1.5 &&
+                        Math.Abs(compact.Bottom - normal.Bottom - opt.Gap * dpi) < 2,
+                        $"centered Start reduction {opt.StartReduction}, height {compact.Height / dpi:F1}");
+                    dock.SetPanelBottom(null);
+                    dock.UpdateLayout();
+                    Check(Math.Abs(dock.Footprint.Top - normal.Top) < 2 && Math.Abs(dock.Footprint.Width - normal.Width) < 2,
+                        "Start dismissal restores geometry");
+                }
+                dock.Configure(new(false, true, false, 24, 52));
+                await Task.Delay(160);
                 dock.ShowSettings();
                 await Task.Delay(200);
                 var panel = app.Windows.OfType<SettingsWindow>().Single();
+                panel.SizeSlider.Value = 76;
+                foreach (var name in DockTheme.Themes.Keys)
+                {
+                    panel.ThemePicker.SelectedItem = name;
+                    await Task.Delay(120);
+                    var palette = DockTheme.Themes[name];
+                    Check(dock.Surface.Background == app.FindResource("DockSurface") &&
+                        dock.Date.Foreground.ToString() == ((Color)ColorConverter.ConvertFromString(palette.Muted)).ToString() &&
+                        dock.Tray.Foreground.ToString() == ((Color)ColorConverter.ConvertFromString(palette.Text)).ToString(),
+                        name + " live surface and controls");
+                    prefs.Save(changed with { Theme = name });
+                    Check(prefs.Load().Theme == name, name + " persists");
+                    var bmp = new RenderTargetBitmap((int)Math.Ceiling(dock.ActualWidth), (int)Math.Ceiling(dock.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+                    bmp.Render(dock);
+                    var png = new PngBitmapEncoder();
+                    png.Frames.Add(BitmapFrame.Create(bmp));
+                    using var file = File.Create(Path.Combine(Path.GetTempPath(), "ResDock-" + name + ".png"));
+                    png.Save(file);
+                }
+                Check(!panel.FollowAccent.IsEnabled, "Glass ignores Windows accent");
+                panel.ThemePicker.SelectedItem = "Blue";
+                Check(panel.FollowAccent.IsEnabled && panel.FollowAccent.IsChecked == false, "original Blue by default");
+                panel.FollowAccent.IsChecked = true;
+                panel.FollowAccent.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var tinted = DockTheme.Themes["Blue"].Tinted(DockTheme.WindowsAccent());
+                Check(Equals(app.Resources["CurrentDockTheme"], tinted) && tinted != DockTheme.Themes["Blue"], "Windows accent applied live");
+                prefs.Save(new DockOptions(FollowAccent: true));
+                Check(prefs.Load().FollowAccent, "accent preference round trip");
+                prefs.Save(new());
                 panel.SizeSlider.Value = 98;
                 await Task.Delay(150);
                 Check(Math.Abs(dock.Footprint.Height / dpi - 98) < 2, "live resize");
@@ -56,8 +149,11 @@ static class BehaviorTest
                 panel = app.Windows.OfType<SettingsWindow>().Single();
                 panel.Dodge.IsChecked = true;
                 panel.Stay.IsChecked = false;
+                Check(panel.ThemePicker.SelectedItem as string == "Blue", "theme cancel restores Blue");
+                panel.ThemePicker.SelectedItem = "Light";
+                panel.Reduction.Value = 7;
                 panel.SaveButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                Check(prefs.Load() == new DockOptions(true, false, false, 24, 52), "settings dialog saves independently");
+                Check(prefs.Load() == new DockOptions(true, false, false, 24, 52, false, 7, "Light"), "settings dialog saves reduction independently");
                 dock.Configure(new(true, false));
                 dock.ApplyDodge(0, true, false, false);
                 Check(dock.Opacity == 1, "debounce");
@@ -87,6 +183,8 @@ static class BehaviorTest
                 state.Update(700, false, false, false, false);
                 Check(!state.Hidden && !state.Revealing, "clear restores");
                 dock.Configure(new());
+                Check(dock.Icon != null && panel.Icon != null, "dock and settings window icons");
+                await CheckClose(dock);
                 app.Shutdown(0);
             }
             catch (Exception e) { File.AppendAllText(log, e.ToString()); app.Shutdown(10); }

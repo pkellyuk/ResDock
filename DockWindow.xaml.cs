@@ -16,10 +16,9 @@ class Tile : Button
     public readonly string Label;
     public List<AppWindow> Windows = [];
     readonly Border cpu = new(), memory = new();
-    readonly TextBlock detail = new() { Foreground = Brushes.LightSteelBlue, Margin = new(0, 4, 0, 0) };
+    readonly TextBlock detail = new() { Margin = new(0, 4, 0, 0) };
     readonly ToolTip tip = new();
     readonly TextBlock badge = new() { FontSize = 10, FontWeight = FontWeights.Bold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center };
-    static readonly Brush active = new SolidColorBrush(Color.FromArgb(40, 155, 205, 255));
 
     public Tile(string path)
     {
@@ -41,39 +40,41 @@ class Tile : Button
         else stack.Children.Add(new TextBlock { Text = Label[..1], FontSize = 24, Height = 41, HorizontalAlignment = HorizontalAlignment.Center });
         if (app)
         {
-            stack.Children.Add(Meter(cpu, Color.FromRgb(72, 222, 240)));
-            stack.Children.Add(Meter(memory, Color.FromRgb(212, 160, 255)));
+            stack.Children.Add(Meter(cpu, "DockCpu"));
+            stack.Children.Add(Meter(memory, "DockMemory"));
         }
         var grid = new Grid { Width = 52, Children = { stack } };
         grid.Children.Add(new Border
         {
             Child = badge,
-            Background = new SolidColorBrush(Color.FromRgb(53, 106, 190)),
             CornerRadius = new(8),
             MinWidth = 16,
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Top,
             Margin = new(0, 0, 1, 0)
         });
+        ((Border)badge.Parent).SetResourceReference(Border.BackgroundProperty, "DockBadge");
+        detail.SetResourceReference(TextBlock.ForegroundProperty, "DockMuted");
         Content = grid;
         tip.Content = new StackPanel { Children = { new TextBlock { Text = Label, FontWeight = FontWeights.SemiBold }, detail } };
         ToolTip = tip;
     }
 
-    static Border Meter(Border fill, Color color)
+    static Border Meter(Border fill, string color)
     {
-        fill.Background = new SolidColorBrush(color);
+        fill.SetResourceReference(Border.BackgroundProperty, color);
         fill.HorizontalAlignment = HorizontalAlignment.Left;
         fill.CornerRadius = new(2);
-        return new Border
+        var track = new Border
         {
             Width = 34,
             Height = 3,
             Margin = new(0, 2, 0, 0),
             CornerRadius = new(2),
-            Background = new SolidColorBrush(Color.FromArgb(54, 255, 255, 255)),
             Child = fill
         };
+        track.SetResourceReference(Border.BackgroundProperty, "DockTrack");
+        return track;
     }
 
     public void Update(Snapshot snapshot, nint foreground)
@@ -89,7 +90,8 @@ class Tile : Button
         Windows = snapshot.Windows.Where(w => ItemPath.Equals(w.Path, StringComparison.OrdinalIgnoreCase)).ToList();
         badge.Text = Windows.Count > 1 ? Windows.Count.ToString() : "";
         ((Border)badge.Parent).Visibility = Windows.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
-        Background = Windows.Any(w => w.Handle == foreground) ? active : Brushes.Transparent;
+        if (Windows.Any(w => w.Handle == foreground)) SetResourceReference(BackgroundProperty, "DockSelected");
+        else Background = Brushes.Transparent;
         var u = snapshot.Stats.GetValueOrDefault(ItemPath);
         string usage = u == null ? Windows.Count == 0 ? "Pinned" : "Metrics unavailable" :
             $"CPU  {u.Cpu?.ToString("0.0") ?? "…"}%    RAM  {u.Bytes / 1048576d:N0} MiB\n{u.Count} {(u.Count == 1 ? "process" : "processes")}  ·  {Windows.Count} {(Windows.Count == 1 ? "window" : "windows")}";
@@ -159,6 +161,7 @@ public partial class DockWindow : Window
         sampling = true;
         try
         {
+            if (options.FollowAccent && options.Theme == "Blue") RefreshTheme();
             Time.Text = DateTime.Now.ToString("HH:mm");
             Date.Text = DateTime.Now.ToString("ddd d MMM");
             var saved = pins.Where(Pins.IsApp).ToArray();
@@ -234,9 +237,9 @@ public partial class DockWindow : Window
         Placement = PlacementMode.Top,
         MaxWidth = 440,
         MaxHeight = 500,
-        Background = new SolidColorBrush(Color.FromRgb(32, 39, 54)),
-        Foreground = Brushes.White,
-        BorderBrush = Brushes.SlateGray,
+        Background = (Brush)Application.Current.FindResource("DockPopup"),
+        Foreground = (Brush)Application.Current.FindResource("DockText"),
+        BorderBrush = (Brush)Application.Current.FindResource("DockRim"),
         Padding = new(4)
     };
 
@@ -248,7 +251,21 @@ public partial class DockWindow : Window
         menu.Items.Add(item);
     }
 
-    void AppMenu(Tile tile)
+    void OpenTaskManager(object sender, RoutedEventArgs e) =>
+        Launch(Path.Combine(Environment.SystemDirectory, "Taskmgr.exe"));
+
+    void CloseWindow(AppWindow window)
+    {
+        if (!Desktop.RequestClose(window))
+        {
+            notice.Text = "Window unavailable or Windows blocked the close request.";
+            dropNotice.IsOpen = true;
+            dismiss.Start();
+        }
+        Refresh();
+    }
+
+    internal ContextMenu AppMenu(Tile tile)
     {
         var menu = Popup(tile);
         foreach (var w in tile.Windows) Add(menu, w.Title, () => Activate(w));
@@ -262,7 +279,17 @@ public partial class DockWindow : Window
             if (index > 0) Add(menu, "Move left", () => Edit(p => p.Reverse(index - 1, 2)));
             if (index < pins.Count - 1) Add(menu, "Move right", () => Edit(p => p.Reverse(index, 2)));
         }
+        if (tile.Windows.Count > 0)
+        {
+            menu.Items.Add(new Separator());
+            foreach (var window in tile.Windows)
+            {
+                string label = tile.Windows.Count == 1 ? "Close window" : "Close — " + window.Title;
+                Add(menu, label, () => CloseWindow(window));
+            }
+        }
         ShowMenu(menu);
+        return menu;
     }
 
     bool Edit(Action<List<string>> change)
