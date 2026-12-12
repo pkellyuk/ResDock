@@ -41,6 +41,29 @@ static partial class Desktop
     [DllImport("user32", CharSet = CharSet.Unicode)] static extern int GetClassName(nint h, StringBuilder name, int size);
     [DllImport("dwmapi", EntryPoint = "DwmGetWindowAttribute")] static extern int Frame(nint h, int attr, out Bounds rect, int size);
 
+    // Immersive shell panels are not always returned by EnumWindows. Track
+    // the foreground HWND and measure in device pixels, including keyboard Start.
+    static nint lastPanelCandidate;
+    static uint lastOwner;
+    static bool shellPanel;
+    internal static Rect? Panel()
+    {
+        var h = GetForegroundWindow();
+        if (h == 0) return null;
+        GetWindowThreadProcessId(h, out var pid);
+        if (lastPanelCandidate != h || lastOwner != pid)
+        {
+            lastPanelCandidate = h;
+            lastOwner = pid;
+            shellPanel = Path.GetFileName(Executable(pid)) is "StartMenuExperienceHost.exe" or "SearchHost.exe";
+        }
+        if (!shellPanel || !Shell.IsWindowVisible(h) || IsIconic(h) ||
+            (DwmGetWindowAttribute(h, 14, out var cloak, 4) == 0 && cloak != 0)) return null;
+        if (Frame(h, 9, out var r, 16) != 0 && !GetWindowRect(h, out r)) return null;
+        if (r.Right <= r.Left || r.Bottom <= r.Top) return null;
+        return new Rect(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top);
+    }
+
     internal static Point Pointer() => GetCursorPos(out var p) ? new(p.X, p.Y) : new(-1, -1);
 
     internal static bool Obstructs(nint h, Rect footprint)
@@ -119,24 +142,72 @@ public partial class DockWindow
         Topmost = options.StayOnTop;
         Opacity = 1;
         Position();
-        if (options.Dodge) dodgeTimer.Start();
-        else dodgeTimer.Stop();
+        dodgeTimer.Start();
+    }
+
+    Rect? activePanel;
+    double? panelBottom;
+    long lastPanel;
+    internal void UpdatePanel()
+    {
+        if (!IsLoaded) return;
+        double dpi = VisualTreeHelper.GetDpi(this).DpiScaleY;
+        var panel = Desktop.Panel();
+        double? bottom = null;
+        if (panel is Rect bounds && bounds.Left < SystemParameters.PrimaryScreenWidth * dpi && bounds.Right > 0)
+        {
+            bottom = bounds.Bottom / dpi;
+            lastPanel = Environment.TickCount64;
+        }
+        else if (panelBottom != null && Environment.TickCount64 - lastPanel < 180) return;
+        if (bottom == panelBottom && panel == activePanel) return;
+        activePanel = panel;
+        panelBottom = bottom;
+        Position();
     }
 
     void Position()
     {
         var area = options.ScreenEdge ? new Rect(0, 0, SystemParameters.PrimaryScreenWidth, SystemParameters.PrimaryScreenHeight) : SystemParameters.WorkArea;
-        var scale = Math.Min(options.Height / 76d, Math.Max(0.1, (area.Width - 32) / 456));
+        double height = options.Height;
+        double anchor = area.Bottom - options.Gap;
+        if (panelBottom is double bottom && anchor - height < bottom + 5)
+        {
+            // Prefer the normal work area. With suppression enabled we can
+            // also use the space Explorer still reserves for the hidden bar.
+            double limit = options.HideTaskbar || options.ScreenEdge ? SystemParameters.PrimaryScreenHeight : area.Bottom;
+            if (limit - bottom >= 32)
+            {
+                anchor = Math.Max(anchor, Math.Min(limit, bottom + 5 + height));
+                height = Math.Min(height, anchor - bottom - 5);
+            }
+            else
+            {
+                // No usable strip below the panel without covering the taskbar.
+                // Place a compact row in the free margin beside the panel.
+                if (activePanel is Rect panel)
+                {
+                    double dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
+                    double left = panel.Left / dpi - area.Left;
+                    double right = area.Right - panel.Right / dpi;
+                    double width = Math.Max(left, right) - 8;
+                    if (width >= 285) area = new Rect(left >= right ? area.Left : area.Right - width, area.Top, width, area.Height);
+                }
+            }
+        }
+        var scale = Math.Min(height / 76d, Math.Max(0.1, (area.Width - 32) / 456));
         if (Surface.LayoutTransform is not ScaleTransform current || current.ScaleX != scale)
             Surface.LayoutTransform = new ScaleTransform(scale, scale);
         Strip.MaxWidth = Math.Max(56, (area.Width - 32) / scale - 384);
         Left = area.Left + (area.Width - ActualWidth) / 2;
-        Top = area.Bottom - options.Gap - ActualHeight + Surface.Margin.Bottom;
+        Top = anchor - ActualHeight + Surface.Margin.Bottom;
     }
 
     internal void CheckDodge()
     {
-        if (!IsLoaded || !options.Dodge) return;
+        if (!IsLoaded) return;
+        UpdatePanel();
+        if (!options.Dodge) return;
         var rect = Footprint;
         var pointer = Desktop.Pointer();
         var dpi = VisualTreeHelper.GetDpi(this).DpiScaleY;
@@ -151,7 +222,7 @@ public partial class DockWindow
 
     internal void ApplyDodge(long now, bool blocked, bool edge, bool near)
     {
-        bool busy = openMenus > 0 || settings != null || dropNotice.IsOpen || trayBusy || IsMouseCaptureWithin;
+        bool busy = panelBottom != null || openMenus > 0 || settings != null || dropNotice.IsOpen || trayBusy || IsMouseCaptureWithin;
         dodge.Update(now, blocked, edge, near, busy);
         bool elevate = options.StayOnTop || dodge.Revealing;
         if (Topmost != elevate) Topmost = elevate;
@@ -197,7 +268,3 @@ public partial class DockWindow
         menu.IsOpen = true;
     }
 }
-
-
-
-

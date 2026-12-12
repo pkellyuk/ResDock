@@ -15,7 +15,7 @@ internal sealed class Pins
     public Pins(string? storagePath = null) => file = storagePath ??
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ResDock", "pins.txt");
 
-    public static bool IsApp(string path) => path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
+    public static bool IsApp(string path) => Desktop.IsPackage(path) || path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
 
     public static string Label(string path)
     {
@@ -29,6 +29,7 @@ internal sealed class Pins
     // program may supply entirely different arguments and working directories.
     static string? Normalize(string? path)
     {
+        if (path != null && Desktop.IsPackage(path)) return path;
         if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path) ||
             path.IndexOfAny(Path.GetInvalidPathChars()) >= 0) return null;
         try { return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)); }

@@ -33,6 +33,9 @@ internal static class Shell
 
     public static bool OverflowVisible => IsWindowVisible(FindWindow("TopLevelWindowForOverflowXamlIsland"));
 
+    [DllImport("user32", CharSet = CharSet.Unicode)]
+    static extern nint FindWindowEx(nint parent, nint after, string cls, string? name);
+
     // Reacquire on every use so stale Explorer elements don't survive a shell restart.
     static bool InvokeChevron()
     {
@@ -40,6 +43,13 @@ internal static class Shell
         {
             var handle = FindWindow("Shell_TrayWnd");
             if (handle == 0) return false;
+            // Explorer keeps the XAML bridge alive even when the parent is hidden.
+            // UI Automation omits that subtree when starting at the hidden parent.
+            if (!IsWindowVisible(handle))
+            {
+                handle = FindWindowEx(handle, 0, "Windows.UI.Composition.DesktopWindowContentBridge", null);
+                if (handle == 0) return false;
+            }
             var bar = AutomationElement.FromHandle(handle);
             var candidates = bar.FindAll(TreeScope.Descendants,
                 new PropertyCondition(AutomationElement.ClassNameProperty, "SystemTray.NormalButton"));

@@ -21,7 +21,7 @@ To reveal the dock over an obstruction, pause at the bottom center of the displa
 
 ### Native taskbar recovery
 
-The opt-in helper runs as a second ResDock process. It detects Explorer taskbar windows repeatedly and records which visible windows it hides. It restores those windows when the setting is disabled or the dock process exits. The tray button or notification area focus command temporarily reveals the taskbar for about 5.5 seconds and keeps it available while the native overflow is open. Use the physical screen edge setting to position below the work area.
+The opt-in helper runs as a second ResDock process. It detects Explorer taskbar windows repeatedly and records which visible windows it hides. It restores those windows when the setting is disabled or the dock process exits. Left-clicking the chevron opens the native overflow while suppression stays active. Only the explicit notification area focus command (also available by right-clicking the chevron) temporarily reveals the taskbar for about 5.5 seconds and keeps it available while the native overflow is open. Use the physical screen edge setting to position below the work area.
 
 Prefer **⋮ → Exit ResDock**. Ending both processes together, killing the helper or a stalled Explorer can prevent automatic restoration. If necessary, exit ResDock, restart Windows Explorer in Task Manager and reset settings.json with ResDock closed before relaunching. No Explorer configuration is written. Explorer restart detection, multiple monitors, Windows auto-hide, other virtual desktops and physical drag-to-reveal need further testing.
 
@@ -43,9 +43,15 @@ Drag one or more desktop or File Explorer items anywhere onto ResDock. A turquoi
 - The chevron opens Explorer's native hidden icons. Right-click it to focus the full notification area with Win+B, then use arrow keys. Visible tray icons remain on the native bar.
 - The ⋮ menu includes Show desktop (Win+D), Widgets (Win+W), notification area focus and exit.
 
+## Start, Search and hosted apps
+
+When Start or Search is in the foreground, ResDock measures the shell panel and temporarily fits the dock below it with a five-unit gap. The dock can use the reserved bottom strip when the native taskbar is suppressed. If the native taskbar occupies that space, ResDock tries the wider side of the panel. Very narrow displays, full-screen panels and other shell hosts may leave insufficient space. The saved size and gap stay unchanged.
+
+For ApplicationFrameHost windows, the dock reads the AppUserModelID from the window or a hosted child process, then asks Windows AppsFolder for a localized label and icon. The original frame handle and owning PID remain the activation target. Resource figures aggregate accessible processes with the matching app identity. Unresolved frames fall back to the host executable. Existing pins for the generic host cannot identify a specific app. Unpin those and pin the named app instead.
+
 ## Tray approach and limits
 
-Each request looks up Shell_TrayWnd and the English Show Hidden Icons control through UI Automation. ResDock invokes that specific control and checks for a visibility change on TopLevelWindowForOverflowXamlIsland. It never copies icons or simulates clicks at taskbar coordinates. A missing control, unconfirmed toggle or timeout requests Win+B. This fallback only moves focus. A timed-out invocation may finish later.
+Each request looks up Shell_TrayWnd and the English Show Hidden Icons control through UI Automation. ResDock invokes that specific control and checks for a visibility change on TopLevelWindowForOverflowXamlIsland. It never copies icons or simulates clicks at taskbar coordinates. When suppressed, ResDock looks under the hidden XAML bridge. A failed toggle shows a notice and leaves the bar hidden. With the native taskbar visible, Win+B provides fallback focus. A timed-out invocation may finish later.
 
 The control labels and window classes depend on Explorer. Recheck after Windows updates. Other languages, no overflow, auto-hide, shell restarts and changed accessibility trees still need coverage. Keep the native bar available until these cases and direct access to visible icons have been validated.
 
@@ -79,15 +85,21 @@ The test covers mixed batches, unsupported data, move-only refusal, path dedupli
 
 ### Settings and recovery checks
 
-Run --behavior-test with the Release executable for temporary settings, actual scaled bounds, preview and cancel, save, and simulated overlap, pointer and menu states. The test also samples live overlap. Run --recovery-test separately only with the native taskbar visible and the overflow closed. It briefly hides real taskbars, tests tray reveal and re-suppression, then terminates its disposable owner process to verify recovery. Both checks log to %TEMP%\ResDock-behavior.txt. The behavior test starts a new log.
+Run --behavior-test with the Release executable for temporary settings, actual scaled bounds, preview and cancel, save, and simulated overlap, pointer and menu states. The test also samples live overlap. Run --recovery-test separately only with the native taskbar visible and the overflow closed. It briefly hides real taskbars, checks the native overflow opens while taskbars remain hidden, then terminates its disposable owner process to verify recovery. Both checks log to %TEMP%\ResDock-behavior.txt. The behavior test starts a new log.
 
 On the test desktop both checks passed, including measured heights of 52, 76 and 108, zero physical edge gap, normal restoration and forced owner termination. The drop, smoke and CheckDock regression tests passed again. The user's pins file hash was unchanged.
+
+### Shell and hosted app checks
+
+With Settings and Xbox open, run the executable with --app-test. It inspects hosted frames, including cloaked frames for this test only, and writes diagnostics under %TEMP% (ResDock-apps.txt and ResDock-icon-*.png). It does not activate the windows. Exit 14 means no resolved frame or a failed check.
+
+On build 26300 the test returned distinct Settings and Xbox icons, groups and working sets. The live dock opened eight enabled native overflow buttons with the taskbar hidden. Invoking Start opened a SearchHost panel. At 175% scaling the panel ended at pixel 2076, the dock surface began around 2085, and its original dimensions returned on dismissal. Activation on other virtual desktops and other Windows builds still need separate checks.
 
 ## Parity backlog
 
 | Area | Remaining work |
 | --- | --- |
-| App identity | Match packaged apps, profiles, document shortcuts and hosted windows by shell identity. Today the dock groups by executable path, skips inaccessible, cloaked, untitled and most owned/tool windows, and uses executable icons. Packaged paths may change and direct launch can fail. |
+| App identity | Improve unresolved frames, profiles, document shortcuts and direct package launches. The dock skips inaccessible, cloaked, untitled and most owned/tool windows. |
 | Metrics | Include helper executables and handle inaccessible processes. Same-path background processes count even without visible windows. Summed working sets can double-count shared pages. |
 | Pins and switching | Drag reordering, independent running order, native pin import, previews, jump lists, close actions, progress and attention badges. Validate foreground restrictions for elevated apps. |
 | Shell | Direct visible tray controls, localization, notification badges, volume/network status, Widgets status, Show Desktop edge and peek. Verify shortcut behavior, keyboard navigation, Win+number and accessibility. |

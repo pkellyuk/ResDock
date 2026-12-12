@@ -115,10 +115,9 @@ static class BehaviorTest
                 Check(SpinWait.SpinUntil(Hidden, 2000), "suppress native bars");
                 using (var nested = new TaskbarLease()) nested.Suppress();
                 Check(Hidden(), "already hidden stays hidden");
-                guard.ExposeTray().GetAwaiter().GetResult();
-                Check(Visible(), "tray temporary reveal");
+
                 bool opened = Shell.ToggleOverflow().WaitAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult();
-                Check(opened, "overflow with temporary reveal");
+                Check(opened && Hidden(), "overflow without taskbar reveal");
                 Thread.Sleep(350);
                 if (Shell.OverflowVisible) Shell.ToggleOverflow().WaitAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult();
                 Check(SpinWait.SpinUntil(Hidden, 6500), "resume suppression after tray");
@@ -139,5 +138,3 @@ static class BehaviorTest
         }
     }
 }
-
-

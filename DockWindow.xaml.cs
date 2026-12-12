@@ -26,14 +26,17 @@ class Tile : Button
         ItemPath = path;
         bool app = Pins.IsApp(path);
         Label = Pins.Label(path);
-        if (app)
-            try { Label = FileVersionInfo.GetVersionInfo(path).FileDescription?.Trim() is { Length: > 0 and < 50 } s ? s : Label; }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { }
+        ImageSource? packageIcon = null;
+        if (Desktop.IsPackage(path)) (Label, packageIcon) = Desktop.AppInfo(path);
+        else
+            if (app)
+                try { Label = FileVersionInfo.GetVersionInfo(path).FileDescription?.Trim() is { Length: > 0 and < 50 } s ? s : Label; }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { }
         Width = 56;
         AutomationProperties.SetName(this, Label);
         AutomationProperties.SetAutomationId(this, "app-" + Path.GetFileName(path));
         var stack = new StackPanel();
-        if (Desktop.Icon(path) is ImageSource icon)
+        if ((packageIcon ?? Desktop.Icon(path)) is ImageSource icon)
             stack.Children.Add(new Image { Source = icon, Width = 36, Height = 36, Margin = new(0, 1, 0, 4) });
         else stack.Children.Add(new TextBlock { Text = Label[..1], FontSize = 24, Height = 41, HorizontalAlignment = HorizontalAlignment.Center });
         if (app)
@@ -203,7 +206,7 @@ public partial class DockWindow : Window
 
     internal static void Launch(string path)
     {
-        if (!File.Exists(path) && !Directory.Exists(path))
+        if (!Desktop.IsPackage(path) && !File.Exists(path) && !Directory.Exists(path))
         {
             MessageBox.Show("This pin is unavailable. Check the original location or unpin it.\n\n" + path, "ResDock");
             return;
@@ -299,12 +302,21 @@ public partial class DockWindow : Window
         trayBusy = true;
         try
         {
-            if (guard != null) await guard.ExposeTray();
-            if (!IsVisible) return;
-            if (!await Shell.ToggleOverflow().WaitAsync(TimeSpan.FromSeconds(3)) && IsVisible) Send('B');
+            if (!await Shell.ToggleOverflow().WaitAsync(TimeSpan.FromSeconds(3)) && IsVisible) TrayUnavailable();
         }
-        catch (TimeoutException) { if (IsVisible) Send('B'); }
+        catch (TimeoutException) { if (IsVisible) TrayUnavailable(); }
         finally { trayBusy = false; }
+    }
+
+    void TrayUnavailable()
+    {
+        if (guard == null) Send('B');
+        else
+        {
+            notice.Text = "Tray unavailable. Right-click the chevron to reveal the taskbar.";
+            dropNotice.IsOpen = true;
+            dismiss.Start();
+        }
     }
 
     void Menu(object sender, RoutedEventArgs e)
@@ -320,7 +332,3 @@ public partial class DockWindow : Window
         ShowMenu(menu);
     }
 }
-
-
-
-

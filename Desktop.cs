@@ -83,7 +83,7 @@ static partial class Desktop
         finally { CloseHandle(process); }
     }
 
-    public static List<AppWindow> Enumerate()
+    public static List<AppWindow> Enumerate(bool includeCloaked = false)
     {
         List<AppWindow> windows = [];
         EnumWindows((h, _) =>
@@ -91,12 +91,16 @@ static partial class Desktop
             if (!Shell.IsWindowVisible(h)) return true;
             int style = GetWindowLongW(h, -20);
             if ((style & 0x40000) == 0 && ((style & 0x08000080) != 0 || GetWindow(h, 4) != 0)) return true;
-            if (DwmGetWindowAttribute(h, 14, out int cloaked, 4) == 0 && cloaked != 0) return true;
+            if (!includeCloaked && DwmGetWindowAttribute(h, 14, out int cloaked, 4) == 0 && cloaked != 0) return true;
             var title = new StringBuilder(512);
             if (GetWindowText(h, title, title.Capacity) == 0) return true;
             GetWindowThreadProcessId(h, out var pid);
             if (pid != Environment.ProcessId && Executable(pid) is string path)
+            {
+                if (Path.GetFileName(path).Equals("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase))
+                    path = FrameApp(h, pid) ?? path;
                 windows.Add(new(h, pid, path, title.ToString()));
+            }
             return true;
         }, 0);
         return windows;
@@ -125,6 +129,7 @@ class Sampler
         var windows = Desktop.Enumerate();
         var comparer = StringComparer.OrdinalIgnoreCase;
         var paths = pins.Concat(windows.Select(w => w.Path)).ToHashSet(comparer);
+        bool packages = paths.Any(Desktop.IsPackage);
         var names = paths.Select(Path.GetFileNameWithoutExtension).ToHashSet(comparer);
         var now = Stopwatch.GetTimestamp();
         var elapsed = Stopwatch.GetElapsedTime(last, now).TotalSeconds;
@@ -136,8 +141,13 @@ class Sampler
             using (p)
                 try
                 {
-                    if (!names.Contains(p.ProcessName) || Desktop.Executable((uint)p.Id) is not string path ||
-                        !paths.Contains(path)) continue;
+                    var path = packages ? Desktop.ProcessApp((uint)p.Id) : null;
+                    if (path == null || !paths.Contains(path))
+                    {
+                        if (!names.Contains(p.ProcessName)) continue;
+                        path = Desktop.Executable((uint)p.Id);
+                        if (path == null || !paths.Contains(path)) continue;
+                    }
                     var id = (p.Id, p.StartTime.Ticks);
                     var cpu = p.TotalProcessorTime;
                     var memory = p.WorkingSet64;
@@ -157,4 +167,3 @@ class Sampler
         return new(windows, stats, Desktop.TotalRam());
     }
 }
-

@@ -16,6 +16,7 @@ static class Program
             try { return TaskbarGuard.Watch(pid, key); } catch { return 9; }
         }
         if (args is ["--pin-probe", var id] && Guid.TryParse(id, out var probe)) return DropTest.Signal(probe);
+        if (args is ["--app-test"]) return AppTest.Run();
         if (args is ["--behavior-test"]) return BehaviorTest.Run();
         if (args is ["--recovery-test"]) return BehaviorTest.Recovery();
         if (args is ["--guard-test-child"]) return BehaviorTest.GuardChild();
@@ -47,7 +48,3 @@ static class Program
         return Shell.OverflowVisible ? 5 : 0;
     }
 }
-
-
-
-
