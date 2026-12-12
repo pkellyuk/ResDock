@@ -56,7 +56,7 @@ internal sealed class TaskbarGuard : IDisposable
         {
             if (tray.WaitOne(0))
             {
-                lease.Restore();
+                lease.Restore(temporary: true);
                 resume = Environment.TickCount64 + 5500;
             }
             if (resume == 0 || (Environment.TickCount64 >= resume && !Shell.OverflowVisible))
@@ -74,6 +74,7 @@ internal sealed class TaskbarGuard : IDisposable
 internal sealed class TaskbarLease : IDisposable
 {
     readonly HashSet<(nint Handle, uint Pid)> changed = [];
+    readonly WorkAreaLease workArea = new();
     public void Suppress()
     {
         var current = Desktop.Taskbars();
@@ -81,14 +82,19 @@ internal sealed class TaskbarLease : IDisposable
         changed.IntersectWith(current);
         foreach (var bar in current)
         {
-            if (!Shell.IsWindowVisible(bar.Handle)) continue;
-            changed.Add(bar);
-            Desktop.SetBarVisible(bar.Handle, false);
+            if (Shell.IsWindowVisible(bar.Handle))
+            {
+                changed.Add(bar);
+                Desktop.SetBarVisible(bar.Handle, false);
+            }
+            if (changed.Contains(bar) && !Shell.IsWindowVisible(bar.Handle))
+                workArea.Reclaim(bar.Handle);
         }
     }
     public void Dispose() => Restore();
-    public void Restore()
+    public void Restore(bool temporary = false)
     {
+        if (!temporary) workArea.Restore();
         if (changed.Count == 0) return;
         for (int attempt = 0; attempt < 15; attempt++)
         {
@@ -127,4 +133,3 @@ static partial class Desktop
     }
     internal static void SetBarVisible(nint h, bool visible) => ShowWindowAsync(h, visible ? 8 : 0);
 }
-

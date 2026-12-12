@@ -95,6 +95,79 @@ static class BehaviorTest
         finally { Directory.Delete(root, true); }
     }
 
+    public static int WorkArea()
+    {
+        var bar = Shell.FindWindow("Shell_TrayWnd");
+        var monitor = Desktop.MonitorOf(bar);
+        if (!Shell.IsWindowVisible(bar) || Desktop.Area(monitor) is not { } before ||
+            Desktop.WindowBounds(bar) is not { } rect || !WorkAreaLease.Matches(before.Screen, before.Work, rect)) return 15;
+
+        var app = new Application();
+        var sample = new Window
+        {
+            Title = "ResDock maximization test",
+            Width = 300,
+            Height = 200,
+            Left = 0,
+            Top = 0,
+            ShowActivated = false,
+            Opacity = 0.03
+        };
+        sample.Loaded += async (_, _) =>
+        {
+            int result = 0;
+            try
+            {
+                var handle = new WindowInteropHelper(sample).Handle;
+                var expanded = before.Work with { Bottom = before.Screen.Bottom };
+                async Task Measure(Desktop.PixelRect expected, string state)
+                {
+                    await Task.Delay(550);
+                    var actual = Desktop.WindowBounds(handle, true);
+                    var area = Desktop.Area(monitor)?.Work;
+                    Check(area == expected, $"{state} work area {area}");
+                    Check(actual.HasValue && Math.Abs(actual.Value.Bottom - expected.Bottom) <= 1,
+                        $"{state} maximized frame {actual}");
+                }
+                Check(!WorkAreaLease.Matches(before.Screen, before.Work with { Bottom = before.Work.Bottom - 10 }, rect),
+                    "skip shared bottom reservation");
+                sample.WindowState = WindowState.Maximized;
+                await Measure(before.Work, "initial");
+                using (var guard = new TaskbarGuard())
+                {
+                    await Measure(expanded, "existing");
+                    sample.WindowState = WindowState.Normal;
+                    await Task.Delay(150);
+                    sample.WindowState = WindowState.Maximized;
+                    await Measure(expanded, "new");
+                }
+                await Measure(before.Work, "restored");
+                using var child = Process.Start(Environment.ProcessPath!, "--guard-test-child")!;
+                try
+                {
+                    for (int i = 0; i < 50 && Desktop.Area(monitor)?.Work != expanded; i++) await Task.Delay(80);
+                    await Measure(expanded, "child");
+                }
+                finally
+                {
+                    if (!child.HasExited) child.Kill();
+                    await child.WaitForExitAsync();
+                }
+                await Measure(before.Work, "crash recovery");
+                Check(Shell.IsWindowVisible(bar), "native taskbar restored after crash");
+            }
+            catch (Exception e) { File.AppendAllText(log, e.ToString()); result = 16; }
+            finally
+            {
+                if (Desktop.Area(monitor) is { } now && now.Screen == before.Screen && now.Work.Bottom == before.Screen.Bottom)
+                    Desktop.SetArea(now.Work with { Bottom = before.Work.Bottom });
+                if (Desktop.Taskbars().Any(t => t.Handle == bar) && !Shell.IsWindowVisible(bar)) Desktop.SetBarVisible(bar, true);
+                app.Shutdown(result);
+            }
+        };
+        return app.Run(sample);
+    }
+
     public static int GuardChild()
     {
         using var guard = new TaskbarGuard();

@@ -166,9 +166,22 @@ public partial class DockWindow
         Position();
     }
 
+    Rect CurrentWorkArea()
+    {
+        // WPF can cache the old work area across a nonpersistent change.
+        if (dockHandle != 0 && Desktop.Area(Desktop.MonitorOf(Shell.FindWindow("Shell_TrayWnd"))) is { } area)
+        {
+            var dpi = VisualTreeHelper.GetDpi(this);
+            var r = area.Work;
+            return new Rect(r.Left / dpi.DpiScaleX, r.Top / dpi.DpiScaleY,
+                (r.Right - r.Left) / dpi.DpiScaleX, (r.Bottom - r.Top) / dpi.DpiScaleY);
+        }
+        return SystemParameters.WorkArea;
+    }
+
     void Position()
     {
-        var area = options.ScreenEdge ? new Rect(0, 0, SystemParameters.PrimaryScreenWidth, SystemParameters.PrimaryScreenHeight) : SystemParameters.WorkArea;
+        var area = options.ScreenEdge ? new Rect(0, 0, SystemParameters.PrimaryScreenWidth, SystemParameters.PrimaryScreenHeight) : CurrentWorkArea();
         double height = options.Height;
         double anchor = area.Bottom - options.Gap;
         if (panelBottom is double bottom && anchor - height < bottom + 5)
@@ -211,7 +224,7 @@ public partial class DockWindow
         var rect = Footprint;
         var pointer = Desktop.Pointer();
         var dpi = VisualTreeHelper.GetDpi(this).DpiScaleY;
-        double bottom = (options.ScreenEdge ? SystemParameters.PrimaryScreenHeight : SystemParameters.WorkArea.Bottom) * dpi;
+        double bottom = (options.ScreenEdge ? SystemParameters.PrimaryScreenHeight : CurrentWorkArea().Bottom) * dpi;
         bool aligned = pointer.X >= rect.Left && pointer.X < rect.Right;
         double screen = SystemParameters.PrimaryScreenHeight * dpi;
         bool edge = aligned && ((pointer.Y >= bottom - 6 * dpi && pointer.Y < bottom) ||

@@ -14,7 +14,7 @@
   <CheckBox x:Name="Stay" Content="_Stay on top"/>
   <TextBlock Style="{StaticResource Hint}" Text="When off, apps can cover the dock. Revealing a dodged dock temporarily brings it forward."/>
   <CheckBox x:Name="Suppress" Content="_Hide the Windows taskbar while ResDock runs"/>
-  <TextBlock Style="{StaticResource Hint}" Text="Applies on Save across all displays. Windows may keep the taskbar space reserved. Tray access can vary."/>
+  <TextBlock Style="{StaticResource Hint}" Text="Applies on Save across all displays. Maximized windows use the freed space when the taskbar reservation can be identified."/>
   <Separator Margin="0,16,0,12"/>
   <Label Target="{Binding ElementName=Anchor}" Padding="0" Content="_Position relative to" FontWeight="SemiBold"/>
   <ComboBox x:Name="Anchor" Margin="0,7" Padding="6">

@@ -15,13 +15,15 @@ Use **⋮ → Dock settings…** or run the launcher again to open settings even
 | Position | Work area places the dock above the Windows taskbar by default. Physical screen edge can overlap the native taskbar. Both use the primary display. |
 | Bottom gap | 0–32 device-independent pixels, initially 12. Choose physical screen edge and zero for a flush bottom. |
 | Dock height | 52–108 device-independent pixels, initially 76. Scales the whole surface including icons, meters, clock and hit targets. Narrow displays may limit the scale. |
-| Hide the Windows taskbar | Off by default. On Save, temporarily suppresses Explorer taskbars on all displays while the dock runs, including while dodged. Windows may continue reserving the work area. |
+| Hide the Windows taskbar | Off by default. On Save, temporarily suppresses Explorer taskbars on all displays while the dock runs, including while dodged. The recovery helper temporarily reclaims an identifiable bottom taskbar reservation for maximized windows. |
 
 To reveal the dock over an obstruction, pause at the bottom center of the display or immediately above the native taskbar for about a quarter second, then move onto the dock. The same gesture works while dragging a file. Menus, drop feedback and pointer interaction hold the dock open. While editing settings, dodge pauses for preview.
 
 ### Native taskbar recovery
 
-The opt-in helper runs as a second ResDock process. It detects Explorer taskbar windows repeatedly and records which visible windows it hides. It restores those windows when the setting is disabled or the dock process exits. Left-clicking the chevron opens the native overflow while suppression stays active. Only the explicit notification area focus command (also available by right-clicking the chevron) temporarily reveals the taskbar for about 5.5 seconds and keeps it available while the native overflow is open. Use the physical screen edge setting to position below the work area.
+The opt-in helper runs as a second ResDock process. It detects Explorer taskbar windows repeatedly and records which visible windows it hides. It restores those windows when the setting is disabled or the dock process exits. Left-clicking the chevron opens the native overflow while suppression stays active. Only the explicit notification area focus command (also available by right-clicking the chevron) temporarily reveals the taskbar for about 5.5 seconds and keeps it available while the native overflow is open. During this brief reveal the taskbar can overlay maximized content.
+
+The helper checks each monitor after hiding its bar. When the work area ends exactly at the top of a bottom taskbar, it expands only that edge, preserving the left, right and top reservations. It skips ambiguous layouts such as an additional strip above the bar. The change is session-only. The helper restores the saved bottom edge on disable, exit or dock crash if the monitor still matches and the edge has not been reassigned. Already maximized windows matching the old bounds are resized without activating them. Elevated windows and apps with custom sizing may require restoring and maximizing again.
 
 Prefer **⋮ → Exit ResDock**. Ending both processes together, killing the helper or a stalled Explorer can prevent automatic restoration. If necessary, exit ResDock, restart Windows Explorer in Task Manager and reset settings.json with ResDock closed before relaunching. No Explorer configuration is written. Explorer restart detection, multiple monitors, Windows auto-hide, other virtual desktops and physical drag-to-reveal need further testing.
 
@@ -45,7 +47,7 @@ Drag one or more desktop or File Explorer items anywhere onto ResDock. A turquoi
 
 ## Start, Search and hosted apps
 
-When Start or Search is in the foreground, ResDock measures the shell panel and temporarily fits the dock below it with a five-unit gap. The dock can use the reserved bottom strip when the native taskbar is suppressed. If the native taskbar occupies that space, ResDock tries the wider side of the panel. Very narrow displays, full-screen panels and other shell hosts may leave insufficient space. The saved size and gap stay unchanged.
+When Start or Search is in the foreground, ResDock measures the shell panel and temporarily fits the dock below it with a five-unit gap. If the panel reaches the screen bottom or the native taskbar occupies that space, ResDock tries the wider side of the panel, then centers itself again when the panel closes. Very narrow displays, full-screen panels and other shell hosts may leave insufficient space. The saved size and gap stay unchanged.
 
 For ApplicationFrameHost windows, the dock reads the AppUserModelID from the window or a hosted child process, then asks Windows AppsFolder for a localized label and icon. The original frame handle and owning PID remain the activation target. Resource figures aggregate accessible processes with the matching app identity. Unresolved frames fall back to the host executable. Existing pins for the generic host cannot identify a specific app. Unpin those and pin the named app instead.
 
@@ -94,6 +96,12 @@ On the test desktop both checks passed, including measured heights of 52, 76 and
 With Settings and Xbox open, run the executable with --app-test. It inspects hosted frames, including cloaked frames for this test only, and writes diagnostics under %TEMP% (ResDock-apps.txt and ResDock-icon-*.png). It does not activate the windows. Exit 14 means no resolved frame or a failed check.
 
 On build 26300 the test returned distinct Settings and Xbox icons, groups and working sets. The live dock opened eight enabled native overflow buttons with the taskbar hidden. Invoking Start opened a SearchHost panel. At 175% scaling the panel ended at pixel 2076, the dock surface began around 2085, and its original dimensions returned on dismissal. Activation on other virtual desktops and other Windows builds still need separate checks.
+
+### Maximization checks
+
+With ResDock closed, run --area-test on a standard desktop with a visible bottom taskbar. It briefly suppresses the bar and measures a disposable maximized window both before and after the change. It also terminates a disposable helper owner to test recovery. Exit 15 indicates an unsupported starting layout. Results append to %TEMP%\ResDock-behavior.txt.
+
+On the test display, existing and newly maximized frames reached pixel 2160 during suppression. Normal and crash recovery both returned them to 2076. With the reclaimed space, Start extended to the bottom, and the dock moved beside it without overlap. Multiple monitors and third-party app bars still need live testing.
 
 ## Parity backlog
 
