@@ -1,0 +1,45 @@
+<Window x:Class="ResDock.SettingsWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="ResDock settings" Width="460" SizeToContent="Height"
+ WindowStartupLocation="CenterScreen" ResizeMode="NoResize" Background="#F4F6FA" Foreground="#192539"
+ FontFamily="Segoe UI Variable Text" FontSize="14">
+ <Window.Resources>
+  <Style TargetType="CheckBox"><Setter Property="Margin" Value="0,12,0,4"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+  <Style x:Key="Hint" TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="FontSize" Value="13"/><Setter Property="Foreground" Value="#485C75"/></Style>
+ </Window.Resources>
+ <ScrollViewer VerticalScrollBarVisibility="Auto">
+ <StackPanel Margin="24,16,24,22">
+  <TextBlock Text="Dock behavior" FontSize="21" FontWeight="SemiBold"/>
+  <CheckBox x:Name="Dodge" Content="_Dodge windows"/>
+  <TextBlock Style="{StaticResource Hint}" Text="Hide only on overlap. Pause at the bottom center of the selected area to reveal the dock."/>
+  <CheckBox x:Name="Stay" Content="_Stay on top"/>
+  <TextBlock Style="{StaticResource Hint}" Text="When off, apps can cover the dock. Revealing a dodged dock temporarily brings it forward."/>
+  <CheckBox x:Name="Suppress" Content="_Hide the Windows taskbar while ResDock runs"/>
+  <TextBlock Style="{StaticResource Hint}" Text="Applies on Save across all displays. Windows may keep the taskbar space reserved. Tray access can vary."/>
+  <Separator Margin="0,16,0,12"/>
+  <Label Target="{Binding ElementName=Anchor}" Padding="0" Content="_Position relative to" FontWeight="SemiBold"/>
+  <ComboBox x:Name="Anchor" Margin="0,7" Padding="6">
+   <ComboBoxItem Content="Work area · above the taskbar"/>
+   <ComboBoxItem Content="Physical screen edge · may cover the taskbar"/>
+  </ComboBox>
+  <DockPanel Margin="0,12,0,6">
+   <TextBlock x:Name="GapValue" DockPanel.Dock="Right" HorizontalAlignment="Right"/>
+   <Label Target="{Binding ElementName=Gap}" Padding="0" Content="Bottom _gap" FontWeight="SemiBold"/>
+  </DockPanel>
+  <Slider x:Name="Gap" Minimum="0" Maximum="32" TickFrequency="1" IsSnapToTickEnabled="True" AutomationProperties.Name="Bottom gap"/>
+  <TextBlock Style="{StaticResource Hint}" Text="Set to zero for a flush edge."/>
+  <DockPanel Margin="0,14,0,6">
+   <TextBlock x:Name="HeightValue" DockPanel.Dock="Right" HorizontalAlignment="Right"/>
+   <Label Target="{Binding ElementName=SizeSlider}" Padding="0" Content="Dock he_ight" FontWeight="SemiBold"/>
+  </DockPanel>
+  <Slider x:Name="SizeSlider" Minimum="52" Maximum="108" TickFrequency="1" IsSnapToTickEnabled="True" AutomationProperties.Name="Dock height"/>
+  <DockPanel Margin="0,22,0,0">
+   <Button Content="_Defaults" Padding="12,6" Click="Defaults" DockPanel.Dock="Left"/>
+   <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+    <Button Content="Cancel" Padding="14,6" IsCancel="True" Click="Cancel"/>
+    <Button x:Name="SaveButton" Content="_Save" Padding="22,6" IsDefault="True" Margin="8,0,0,0" Click="Save" Background="#245AB3" Foreground="White"/>
+   </StackPanel>
+  </DockPanel>
+ </StackPanel>
+ </ScrollViewer>
+</Window>
+

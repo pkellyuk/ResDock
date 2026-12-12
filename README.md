@@ -1,0 +1,95 @@
+# ResDock · Windows 11 milestone 1
+
+Double-click **Run-ResDock.cmd** or open **bin\Release\net10.0-windows\ResDock.exe**. Use **⋮ → Exit ResDock** to quit. The launcher builds the Release executable if absent. Rebuild after source edits. Requires a 64-bit Windows 11 desktop with Explorer and the .NET 10 Desktop Runtime. Building requires the .NET 10 SDK. No third-party packages.
+
+Explorer still owns the shell, tray and taskbar. ResDock sits above the primary taskbar and overlays application content. It changes no shell, startup, auto-hide, registry or taskbar settings. Pin edits are saved in %LOCALAPPDATA%\ResDock\pins.txt. Remove that file with ResDock closed to restore the initial Explorer and Edge pins where installed.
+
+## Dock settings
+
+Use **⋮ → Dock settings…** or run the launcher again to open settings even if another window covers the dock. Choose Save to persist options in %LOCALAPPDATA%\ResDock\settings.json. Cancel rolls back live previews. Defaults followed by Save restores the original appearance and behavior without changing pins.
+
+| Setting | Behavior |
+| --- | --- |
+| Dodge windows | Off by default. Checks the usual dock rectangle against visible window frames, including maximized windows. It ignores ResDock, desktop surfaces, taskbars, minimized and DWM-cloaked windows, and some non-activating overlays. It reserves no space. Brief overlaps and transitions are filtered. |
+| Stay on top | On by default and independent of dodge. Turning it off permits other windows to cover the dock. Revealing a dodged dock temporarily brings it forward. |
+| Position | Work area places the dock above the Windows taskbar by default. Physical screen edge can overlap the native taskbar. Both use the primary display. |
+| Bottom gap | 0–32 device-independent pixels, initially 12. Choose physical screen edge and zero for a flush bottom. |
+| Dock height | 52–108 device-independent pixels, initially 76. Scales the whole surface including icons, meters, clock and hit targets. Narrow displays may limit the scale. |
+| Hide the Windows taskbar | Off by default. On Save, temporarily suppresses Explorer taskbars on all displays while the dock runs, including while dodged. Windows may continue reserving the work area. |
+
+To reveal the dock over an obstruction, pause at the bottom center of the display or immediately above the native taskbar for about a quarter second, then move onto the dock. The same gesture works while dragging a file. Menus, drop feedback and pointer interaction hold the dock open. While editing settings, dodge pauses for preview.
+
+### Native taskbar recovery
+
+The opt-in helper runs as a second ResDock process. It detects Explorer taskbar windows repeatedly and records which visible windows it hides. It restores those windows when the setting is disabled or the dock process exits. The tray button or notification area focus command temporarily reveals the taskbar for about 5.5 seconds and keeps it available while the native overflow is open. Use the physical screen edge setting to position below the work area.
+
+Prefer **⋮ → Exit ResDock**. Ending both processes together, killing the helper or a stalled Explorer can prevent automatic restoration. If necessary, exit ResDock, restart Windows Explorer in Task Manager and reset settings.json with ResDock closed before relaunching. No Explorer configuration is written. Explorer restart detection, multiple monitors, Windows auto-hide, other virtual desktops and physical drag-to-reveal need further testing.
+
+## Drag items onto the dock
+
+Drag one or more desktop or File Explorer items anywhere onto ResDock. A turquoise outline and “Release to pin” prompt indicate a supported drag. Release to append pins in drop order. The confirmation counts added, duplicate and unavailable items. No item opens during the drop. Right-click a pin to move it left or right or unpin it.
+
+- Drop an EXE for app switching and meters. Drop a shortcut (.lnk or .url), document or folder for a dedicated launcher with its Windows shell icon. Clicking opens the original with Windows. A .lnk keeps its arguments, working directory and custom icon. Its running app can appear separately with live meters.
+- Pins reference original paths. Moving or deleting the original can break a pin. Unpinning never deletes the original. Different shortcuts to the same target are independent. Repeated paths ignore case and trailing directory separators.
+- Only filesystem drops with Link or Copy available are accepted. ResDock never requests Move. Text, virtual desktop objects such as Recycle Bin, and attachments without a local path are unsupported. Run at the same privilege level as Explorer. Slow network or cloud paths can delay validation or icon loading.
+- Existing pins.txt entries keep their order. No migration is required.
+
+## Controls
+
+- Start, Search and Task View use Win, Win+S and Win+Tab. The sliders use Win+A and the clock uses Win+N. Release modifier keys before clicking.
+- Click a closed pin to launch. Click one window to focus, minimize or restore. Multiple windows get a count badge and title picker. Scroll over a group to cycle windows. If the strip overflows, scrolling moves the strip instead.
+- Right-click an app for its windows, launch, pin, unpin and move left/right commands. Middle-click requests another launch. Apps decide whether to create a new window.
+- Hover for aggregate figures. Cyan shows CPU across logical processors and violet shows working set as a fraction of physical RAM. Both lengths use square-root scaling so small readings stay visible. The tooltip gives actual CPU percent and MiB. Sampling runs about every 1.5 seconds. CPU needs two samples.
+- The chevron opens Explorer's native hidden icons. Right-click it to focus the full notification area with Win+B, then use arrow keys. Visible tray icons remain on the native bar.
+- The ⋮ menu includes Show desktop (Win+D), Widgets (Win+W), notification area focus and exit.
+
+## Tray approach and limits
+
+Each request looks up Shell_TrayWnd and the English Show Hidden Icons control through UI Automation. ResDock invokes that specific control and checks for a visibility change on TopLevelWindowForOverflowXamlIsland. It never copies icons or simulates clicks at taskbar coordinates. A missing control, unconfirmed toggle or timeout requests Win+B. This fallback only moves focus. A timed-out invocation may finish later.
+
+The control labels and window classes depend on Explorer. Recheck after Windows updates. Other languages, no overflow, auto-hide, shell restarts and changed accessibility trees still need coverage. Keep the native bar available until these cases and direct access to visible icons have been validated.
+
+## Verification
+
+From the project directory with the dock closed and the overflow dismissed, run in an interactive session. The tests briefly show native UI. Leave focus alone during the integration check and close other Windows PowerShell GUI forms first.
+
+~~~powershell
+dotnet build -c Release
+$exe = '.\bin\Release\net10.0-windows\ResDock.exe'
+(Start-Process $exe -ArgumentList '--tray-test' -Wait -PassThru).ExitCode
+(Start-Process $exe -ArgumentList '--smoke' -Wait -PassThru).ExitCode
+Get-Content "$env:TEMP\ResDock-smoke\results.txt"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\CheckDock.ps1
+~~~
+
+Both executable checks return 0 on success. The tray test returns 2 if already open, 3 for open failure and 4–5 for close or visibility failure. Smoke writes results and a dock-only render to %TEMP%\ResDock-smoke. CheckDock uses UI Automation on ResDock and two disposable test windows, then closes its instance.
+
+Tested on Windows 11 build 26300, English Explorer, 3840 × 2160 at 175% scaling. Release built with zero warnings and errors. The native tray round trip passed repeatedly. The smoke check passed CPU normalization, three refreshes, physical memory, live samples, five tiles for five windows, grouping, taskbar visibility and placement. CheckDock passed tray open/close, group selection, minimize, restore and exit. Shell shortcuts, pin edits, launch behavior, wheel gestures, fallback and physical pointer interactions still need hands-on checks.
+
+### Isolated drop test
+
+Run the following with the Release build. It uses a temporary pin list, files, a folder and a shortcut. It passes WPF FileDrop data to the live dock drop handler and clicks the shortcut tile to verify argument delivery to a test process. It leaves the regular pin list and desktop files alone.
+
+~~~powershell
+(Start-Process $exe -ArgumentList '--drop-test' -Wait -PassThru).ExitCode
+Get-Content "$env:TEMP\ResDock-drop-test.txt"
+~~~
+
+The test covers mixed batches, unsupported data, move-only refusal, path deduplication, reload, icons, rendering, shortcut launch, no launch on drop and original contents. A physical Explorer drag, the drag cursor, file associations and cloud-backed items still need manual verification.
+
+### Settings and recovery checks
+
+Run --behavior-test with the Release executable for temporary settings, actual scaled bounds, preview and cancel, save, and simulated overlap, pointer and menu states. The test also samples live overlap. Run --recovery-test separately only with the native taskbar visible and the overflow closed. It briefly hides real taskbars, tests tray reveal and re-suppression, then terminates its disposable owner process to verify recovery. Both checks log to %TEMP%\ResDock-behavior.txt. The behavior test starts a new log.
+
+On the test desktop both checks passed, including measured heights of 52, 76 and 108, zero physical edge gap, normal restoration and forced owner termination. The drop, smoke and CheckDock regression tests passed again. The user's pins file hash was unchanged.
+
+## Parity backlog
+
+| Area | Remaining work |
+| --- | --- |
+| App identity | Match packaged apps, profiles, document shortcuts and hosted windows by shell identity. Today the dock groups by executable path, skips inaccessible, cloaked, untitled and most owned/tool windows, and uses executable icons. Packaged paths may change and direct launch can fail. |
+| Metrics | Include helper executables and handle inaccessible processes. Same-path background processes count even without visible windows. Summed working sets can double-count shared pages. |
+| Pins and switching | Drag reordering, independent running order, native pin import, previews, jump lists, close actions, progress and attention badges. Validate foreground restrictions for elevated apps. |
+| Shell | Direct visible tray controls, localization, notification badges, volume/network status, Widgets status, Show Desktop edge and peek. Verify shortcut behavior, keyboard navigation, Win+number and accessibility. |
+| Displays | Per-monitor placement and filtering, mixed DPI, desktop changes, full-screen exceptions and native auto-hide compatibility. |
+| Recovery | Test Explorer restarts, helper loss and system sleep. Simultaneous termination of both processes can defeat the watchdog. |

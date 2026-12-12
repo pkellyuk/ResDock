@@ -1,0 +1,326 @@
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
+
+namespace ResDock;
+
+class Tile : Button
+{
+    public readonly string ItemPath;
+    public readonly string Label;
+    public List<AppWindow> Windows = [];
+    readonly Border cpu = new(), memory = new();
+    readonly TextBlock detail = new() { Foreground = Brushes.LightSteelBlue, Margin = new(0, 4, 0, 0) };
+    readonly ToolTip tip = new();
+    readonly TextBlock badge = new() { FontSize = 10, FontWeight = FontWeights.Bold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center };
+    static readonly Brush active = new SolidColorBrush(Color.FromArgb(40, 155, 205, 255));
+
+    public Tile(string path)
+    {
+        ItemPath = path;
+        bool app = Pins.IsApp(path);
+        Label = Pins.Label(path);
+        if (app)
+            try { Label = FileVersionInfo.GetVersionInfo(path).FileDescription?.Trim() is { Length: > 0 and < 50 } s ? s : Label; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { }
+        Width = 56;
+        AutomationProperties.SetName(this, Label);
+        AutomationProperties.SetAutomationId(this, "app-" + Path.GetFileName(path));
+        var stack = new StackPanel();
+        if (Desktop.Icon(path) is ImageSource icon)
+            stack.Children.Add(new Image { Source = icon, Width = 36, Height = 36, Margin = new(0, 1, 0, 4) });
+        else stack.Children.Add(new TextBlock { Text = Label[..1], FontSize = 24, Height = 41, HorizontalAlignment = HorizontalAlignment.Center });
+        if (app)
+        {
+            stack.Children.Add(Meter(cpu, Color.FromRgb(72, 222, 240)));
+            stack.Children.Add(Meter(memory, Color.FromRgb(212, 160, 255)));
+        }
+        var grid = new Grid { Width = 52, Children = { stack } };
+        grid.Children.Add(new Border
+        {
+            Child = badge,
+            Background = new SolidColorBrush(Color.FromRgb(53, 106, 190)),
+            CornerRadius = new(8),
+            MinWidth = 16,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new(0, 0, 1, 0)
+        });
+        Content = grid;
+        tip.Content = new StackPanel { Children = { new TextBlock { Text = Label, FontWeight = FontWeights.SemiBold }, detail } };
+        ToolTip = tip;
+    }
+
+    static Border Meter(Border fill, Color color)
+    {
+        fill.Background = new SolidColorBrush(color);
+        fill.HorizontalAlignment = HorizontalAlignment.Left;
+        fill.CornerRadius = new(2);
+        return new Border
+        {
+            Width = 34,
+            Height = 3,
+            Margin = new(0, 2, 0, 0),
+            CornerRadius = new(2),
+            Background = new SolidColorBrush(Color.FromArgb(54, 255, 255, 255)),
+            Child = fill
+        };
+    }
+
+    public void Update(Snapshot snapshot, nint foreground)
+    {
+        if (!Pins.IsApp(ItemPath))
+        {
+            detail.Text = ItemPath;
+            detail.MaxWidth = 380;
+            detail.TextTrimming = TextTrimming.CharacterEllipsis;
+            AutomationProperties.SetHelpText(this, ItemPath);
+            return;
+        }
+        Windows = snapshot.Windows.Where(w => ItemPath.Equals(w.Path, StringComparison.OrdinalIgnoreCase)).ToList();
+        badge.Text = Windows.Count > 1 ? Windows.Count.ToString() : "";
+        ((Border)badge.Parent).Visibility = Windows.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        Background = Windows.Any(w => w.Handle == foreground) ? active : Brushes.Transparent;
+        var u = snapshot.Stats.GetValueOrDefault(ItemPath);
+        string usage = u == null ? Windows.Count == 0 ? "Pinned" : "Metrics unavailable" :
+            $"CPU  {u.Cpu?.ToString("0.0") ?? "…"}%    RAM  {u.Bytes / 1048576d:N0} MiB\n{u.Count} {(u.Count == 1 ? "process" : "processes")}  ·  {Windows.Count} {(Windows.Count == 1 ? "window" : "windows")}";
+        detail.Text = usage;
+        AutomationProperties.SetHelpText(this, usage);
+        cpu.Width = u?.Cpu is double c ? 34 * Math.Sqrt(Math.Clamp(c / 100, 0, 1)) : 0;
+        memory.Width = u != null && snapshot.Ram > 0 ? 34 * Math.Sqrt(Math.Clamp((double)u.Bytes / snapshot.Ram, 0, 1)) : 0;
+        Opacity = Windows.Count == 0 ? .78 : 1;
+    }
+}
+
+public partial class DockWindow : Window
+{
+    readonly Pins store;
+    readonly List<string> pins;
+    readonly Sampler sampler = new();
+    readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1.5) };
+    readonly StringComparer comparer = StringComparer.OrdinalIgnoreCase;
+    bool sampling, trayBusy;
+    nint dockHandle, previousWindow;
+
+    // Automation and some input methods can activate WPF even with WS_EX_NOACTIVATE.
+    readonly Desktop.ForegroundHandler onForeground;
+    nint hook;
+    nint CurrentApp()
+    {
+        var foreground = Desktop.GetForegroundWindow();
+        return foreground == dockHandle ? previousWindow : foreground;
+    }
+    internal int Samples { get; private set; }
+    internal Snapshot? Latest { get; private set; }
+
+    public DockWindow() : this(new Pins()) { }
+
+    internal DockWindow(Pins storage, Preferences? config = null)
+    {
+        store = storage;
+        pins = store.Load();
+        onForeground = (_, _, hwnd, _, _, _, _) => previousWindow = hwnd;
+        InitializeComponent();
+        EnablePinDrops();
+        preferences = config ?? new Preferences();
+        dodgeTimer.Tick += (_, _) => CheckDodge();
+        Configure(preferences.Load());
+        SourceInitialized += (_, _) =>
+        {
+            dockHandle = new WindowInteropHelper(this).Handle;
+            Desktop.NoActivate(dockHandle);
+            previousWindow = Desktop.GetForegroundWindow();
+            hook = Desktop.SetWinEventHook(3, 3, 0, onForeground, 0, 0, 2); // EVENT_SYSTEM_FOREGROUND, skip own process
+        };
+        SizeChanged += (_, _) => Position();
+        timer.Tick += (_, _) => Refresh();
+        Loaded += (_, _) =>
+        {
+            Refresh(); timer.Start();
+            if (options.HideTaskbar)
+                try { SetSuppression(true); }
+                catch (Exception ex) { MessageBox.Show(ex.Message, "ResDock"); }
+        };
+        Closed += (_, _) => { timer.Stop(); settings?.Close(); dodgeTimer.Stop(); SetSuppression(false); if (hook != 0) Desktop.UnhookWinEvent(hook); };
+    }
+
+    async void Refresh()
+    {
+        if (sampling) return;
+        sampling = true;
+        try
+        {
+            Time.Text = DateTime.Now.ToString("HH:mm");
+            Date.Text = DateTime.Now.ToString("ddd d MMM");
+            var saved = pins.Where(Pins.IsApp).ToArray();
+            Latest = await Task.Run(() => sampler.Read(saved));
+            RenderApps(Latest);
+            Samples++;
+            Position();
+        }
+        finally { sampling = false; }
+    }
+
+    void RenderApps(Snapshot snapshot)
+    {
+        var existing = Apps.Children.Cast<Tile>().ToDictionary(t => t.ItemPath, comparer);
+        var running = snapshot.Windows.Select(w => w.Path).ToHashSet(comparer);
+        var order = pins.Concat(existing.Keys.Where(running.Contains)).Concat(running).Distinct(comparer).ToList();
+        var foreground = CurrentApp();
+        foreach (var old in existing.Values.Where(t => !order.Contains(t.ItemPath, comparer))) Apps.Children.Remove(old);
+        for (int i = 0; i < order.Count; i++)
+        {
+            string path = order[i];
+            if (!existing.TryGetValue(path, out var tile))
+            {
+                tile = new Tile(path) { Style = (Style)FindResource(typeof(Button)) };
+                tile.Click += (_, _) => Switch(tile);
+                tile.PreviewMouseRightButtonUp += (_, e) => { e.Handled = true; AppMenu(tile); };
+                tile.PreviewMouseUp += (_, e) => { if (e.ChangedButton == MouseButton.Middle) Launch(path); };
+                tile.MouseWheel += (_, e) =>
+                {
+                    if (tile.Windows.Count < 2 || Strip.ScrollableWidth > 0) return;
+                    e.Handled = true;
+                    var ordered = tile.Windows.OrderBy(w => w.Handle).ToList();
+                    int index = ordered.FindIndex(w => w.Handle == CurrentApp());
+                    Activate(ordered[index < 0 ? 0 : (index + (e.Delta < 0 ? 1 : -1) + ordered.Count) % ordered.Count]);
+                };
+            }
+            if (Apps.Children.IndexOf(tile) != i)
+            {
+                Apps.Children.Remove(tile);
+                Apps.Children.Insert(i, tile);
+            }
+            tile.Update(snapshot, foreground);
+        }
+    }
+
+    internal static void Launch(string path)
+    {
+        if (!File.Exists(path) && !Directory.Exists(path))
+        {
+            MessageBox.Show("This pin is unavailable. Check the original location or unpin it.\n\n" + path, "ResDock");
+            return;
+        }
+        try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true })?.Dispose(); }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
+        { MessageBox.Show(e.Message, "ResDock"); }
+    }
+
+    void Activate(AppWindow window, bool toggle = false)
+    {
+        if (!Desktop.Activate(window, toggle && CurrentApp() == window.Handle)) Refresh();
+    }
+
+    void Switch(Tile tile)
+    {
+        if (tile.Windows.Count == 0) Launch(tile.ItemPath);
+        else if (tile.Windows.Count == 1) Activate(tile.Windows[0], true);
+        else AppMenu(tile);
+    }
+
+    static ContextMenu Popup(Button owner) => new()
+    {
+        PlacementTarget = owner,
+        Placement = PlacementMode.Top,
+        MaxWidth = 440,
+        MaxHeight = 500,
+        Background = new SolidColorBrush(Color.FromRgb(32, 39, 54)),
+        Foreground = Brushes.White,
+        BorderBrush = Brushes.SlateGray,
+        Padding = new(4)
+    };
+
+    static void Add(ContextMenu menu, string label, Action action)
+    {
+        var item = new MenuItem { Header = new TextBlock { Text = label, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 360 }, Padding = new(8, 6, 12, 6) };
+        AutomationProperties.SetName(item, label);
+        item.Click += (_, _) => { menu.IsOpen = false; action(); };
+        menu.Items.Add(item);
+    }
+
+    void AppMenu(Tile tile)
+    {
+        var menu = Popup(tile);
+        foreach (var w in tile.Windows) Add(menu, w.Title, () => Activate(w));
+        if (tile.Windows.Count > 0) menu.Items.Add(new Separator());
+        Add(menu, "Launch " + tile.Label, () => Launch(tile.ItemPath));
+        int index = pins.FindIndex(p => comparer.Equals(p, tile.ItemPath));
+        if (index < 0) Add(menu, "Pin to ResDock", () => Edit(p => p.Add(tile.ItemPath)));
+        else
+        {
+            Add(menu, "Unpin from ResDock", () => Edit(p => p.RemoveAt(index)));
+            if (index > 0) Add(menu, "Move left", () => Edit(p => p.Reverse(index - 1, 2)));
+            if (index < pins.Count - 1) Add(menu, "Move right", () => Edit(p => p.Reverse(index, 2)));
+        }
+        ShowMenu(menu);
+    }
+
+    bool Edit(Action<List<string>> change)
+    {
+        var next = pins.ToList();
+        change(next);
+        try { store.Save(next); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        { MessageBox.Show(e.Message, "ResDock"); return false; }
+        pins.Clear();
+        pins.AddRange(next);
+        if (Latest != null) RenderApps(Latest);
+        return true;
+    }
+
+    void ScrollApps(object sender, MouseWheelEventArgs e)
+    {
+        if (Strip.ScrollableWidth <= 0) return;
+        Strip.ScrollToHorizontalOffset(Strip.HorizontalOffset - Math.Sign(e.Delta) * 112);
+        e.Handled = true;
+    }
+
+    void Shortcut(object sender, RoutedEventArgs e) => Send(((Button)sender).Tag is string key ? key == "Tab" ? '\t' : key[0] : '\0');
+    void Send(char key)
+    {
+        if (!Shell.Shortcut(key)) MessageBox.Show("Release any modifier keys and try again.", "ResDock");
+    }
+    async void FocusTrayShortcut()
+    {
+        if (guard != null) await guard.ExposeTray();
+        if (IsVisible) Send('B');
+    }
+    void FocusTray(object sender, MouseButtonEventArgs e) { e.Handled = true; FocusTrayShortcut(); }
+    async void OpenTray(object sender, RoutedEventArgs e)
+    {
+        if (trayBusy) return;
+        trayBusy = true;
+        try
+        {
+            if (guard != null) await guard.ExposeTray();
+            if (!IsVisible) return;
+            if (!await Shell.ToggleOverflow().WaitAsync(TimeSpan.FromSeconds(3)) && IsVisible) Send('B');
+        }
+        catch (TimeoutException) { if (IsVisible) Send('B'); }
+        finally { trayBusy = false; }
+    }
+
+    void Menu(object sender, RoutedEventArgs e)
+    {
+        var menu = Popup((Button)sender);
+        Add(menu, "Dock settings…", ShowSettings);
+        menu.Items.Add(new Separator());
+        Add(menu, "Show desktop", () => Send('D'));
+        Add(menu, "Widgets", () => Send('W'));
+        Add(menu, "Focus notification area", FocusTrayShortcut);
+        menu.Items.Add(new Separator());
+        Add(menu, "Exit ResDock", Close);
+        ShowMenu(menu);
+    }
+}
+
+
+
+
