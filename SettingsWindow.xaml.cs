@@ -13,24 +13,50 @@ public partial class SettingsWindow : Window
         MaxHeight = SystemParameters.WorkArea.Height - 20;
         InitializeComponent();
         ThemePicker.ItemsSource = DockTheme.Themes.Keys;
+        var monitors = new Dictionary<string, string> { [""] = "Primary display" };
+        foreach (var d in Desktop.Displays()) monitors[d.Key] = $"{d.Key}   ·   {d.Screen.Right - d.Screen.Left} × {d.Screen.Bottom - d.Screen.Top}   ·   {d.Scale:P0}";
+        if (!monitors.ContainsKey(value.Monitor)) monitors[value.Monitor] = value.Monitor + " · disconnected";
+        DisplayPicker.ItemsSource = monitors;
+        SearchShortcut.ItemsSource = new[] { "Ctrl+Alt+Space", "Ctrl+Shift+Space", "Off" };
         Populate(value);
+        AccentInput.TextChanged += (_, _) => Preview();
+        ZoomSlider.ValueChanged += (_, _) => Preview();
+        MotionSlider.ValueChanged += (_, _) => Preview();
+        SpacingSlider.ValueChanged += (_, _) => Preview();
+        CustomIcons.Click += (_, _) => Preview();
+        DisplayPicker.SelectionChanged += (_, _) => Preview();
         FollowAccent.Click += (_, _) => Preview();
         ThemePicker.SelectionChanged += (_, _) => Preview();
         GlassSlider.ValueChanged += (_, _) => Preview();
         Gap.ValueChanged += (_, _) => Preview();
         Reduction.ValueChanged += (_, _) => Preview();
         SizeSlider.ValueChanged += (_, _) => Preview();
+        DelaySlider.ValueChanged += (_, _) => Preview();
         HoverGroups.Click += (_, _) => Preview();
         Stay.Click += (_, _) => Preview();
         Anchor.SelectionChanged += (_, _) => Preview();
     }
     void Populate(DockOptions v)
     {
+        AccentInput.Text = v.Accent;
+        SpacingSlider.Value = v.Spacing;
+        ZoomSlider.Value = v.Zoom;
+        MotionSlider.Value = v.Motion;
+        CustomIcons.IsChecked = v.CustomIcons;
+        SnapEdges.IsChecked = v.SnapEdges;
+        HotCorner.IsChecked = v.HotCorner;
+        SearchShortcut.SelectedItem = v.SearchShortcut;
+        IndexFiles.IsChecked = v.IndexFiles;
+        IndexContent.IsChecked = v.IndexContent;
+        DisplayPicker.SelectedValue = v.Monitor;
         ThemePicker.SelectedItem = v.Theme;
         FollowAccent.IsChecked = v.FollowAccent;
         Stay.IsChecked = v.StayOnTop;
         SyncPins.IsChecked = v.SyncWindowsPins;
         HoverGroups.IsChecked = v.HoverGroups;
+        WindowPreviews.IsChecked = v.WindowPreviews;
+        SpringFolders.IsChecked = v.SpringFolders;
+        DelaySlider.Value = v.SpringDelay;
         Overlay.IsChecked = v.DesktopOverlay;
         Sharing.IsChecked = v.LanSharing;
         Dodge.IsChecked = v.Dodge;
@@ -43,9 +69,17 @@ public partial class SettingsWindow : Window
         Preview();
     }
     DockOptions Values => new(Dodge.IsChecked == true, Stay.IsChecked == true, Anchor.SelectedIndex == 1,
-        (int)Gap.Value, (int)SizeSlider.Value, Suppress.IsChecked == true, (int)Reduction.Value, ThemePicker.SelectedItem as string ?? "Blue", FollowAccent.IsChecked == true, SyncPins.IsChecked == true, HoverGroups.IsChecked == true, Overlay.IsChecked == true, Sharing.IsChecked == true, (int)GlassSlider.Value);
+        (int)Gap.Value, (int)SizeSlider.Value, Suppress.IsChecked == true, (int)Reduction.Value, ThemePicker.SelectedItem as string ?? "Blue", FollowAccent.IsChecked == true, SyncPins.IsChecked == true, HoverGroups.IsChecked == true, Overlay.IsChecked == true, Sharing.IsChecked == true, (int)GlassSlider.Value, SpringFolders.IsChecked == true, (int)DelaySlider.Value, DisplayPicker.SelectedValue as string ?? "", SearchShortcut.SelectedItem as string ?? "Off", IndexFiles.IsChecked == true, WindowPreviews.IsChecked == true)
+        {
+            Spacing = (int)SpacingSlider.Value, Accent = Appearance.Colour(AccentInput.Text), Zoom = (int)ZoomSlider.Value,
+            IndexContent = IndexContent.IsChecked == true, Motion = (int)MotionSlider.Value, CustomIcons = CustomIcons.IsChecked == true, SnapEdges = SnapEdges.IsChecked == true, HotCorner = HotCorner.IsChecked == true
+        };
     void Preview()
     {
+        SpacingValue.Text = $"Icon spacing   {Values.Spacing:+0;-0;0} DIP";
+        ZoomValue.Text = $"Hover magnification   {Values.Zoom}%";
+        MotionValue.Text = $"Animation duration   {Values.Motion} ms";
+        DelayValue.Text = $"{Values.SpringDelay} ms";
         GlassOptions.Visibility = Values.Theme == "Glass" ? Visibility.Visible : Visibility.Collapsed;
         GlassValue.Text = $"{Values.GlassTransparency}%";
         FollowAccent.IsEnabled = Values.Theme == "Blue";

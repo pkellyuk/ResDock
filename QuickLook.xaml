@@ -1,0 +1,49 @@
+<Window x:Class="ResDock.QuickLook" x:ClassModifier="internal"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="Quick Look" Width="780" Height="560" MinWidth="360" MinHeight="240" ShowInTaskbar="False"
+ WindowStartupLocation="CenterOwner" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+ Foreground="{DynamicResource DockText}" FontFamily="Segoe UI Variable Text" PreviewKeyDown="Keys">
+ <WindowChrome.WindowChrome><WindowChrome CaptionHeight="0" ResizeBorderThickness="6" GlassFrameThickness="0"/></WindowChrome.WindowChrome>
+ <Window.Resources>
+  <ResourceDictionary>
+   <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="FileArtwork.xaml"/></ResourceDictionary.MergedDictionaries>
+   <Style TargetType="Button">
+    <Setter Property="Foreground" Value="{DynamicResource DockText}"/><Setter Property="FontFamily" Value="Segoe Fluent Icons"/>
+    <Setter Property="Width" Value="34"/><Setter Property="Height" Value="32"/><Setter Property="Margin" Value="3,0"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+     <Border x:Name="B" CornerRadius="8" Background="{DynamicResource DockTrack}"><ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/></Border>
+     <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource DockSelected}"/></Trigger></ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value></Setter>
+   </Style>
+  </ResourceDictionary>
+ </Window.Resources>
+ <Border Background="{DynamicResource DockPopup}" CornerRadius="16" BorderThickness="1" BorderBrush="{DynamicResource DockRim}" Padding="18,14">
+  <DockPanel>
+   <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14" Background="Transparent" MouseLeftButtonDown="MoveWindow">
+    <Button DockPanel.Dock="Right" Content="&#xE8BB;" AutomationProperties.Name="Close preview" Click="Dismiss"/>
+    <Button DockPanel.Dock="Right" Content="&#xE76C;" AutomationProperties.Name="Next item" Click="Next"/>
+    <Button DockPanel.Dock="Right" Content="&#xE76B;" AutomationProperties.Name="Previous item" Click="Previous"/>
+    <StackPanel>
+     <TextBlock x:Name="NameLabel" FontSize="18" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+     <TextBlock x:Name="Origin" Foreground="{DynamicResource DockMuted}" TextTrimming="CharacterEllipsis"/>
+    </StackPanel>
+   </DockPanel>
+   <DockPanel DockPanel.Dock="Bottom" Margin="0,13,0,0">
+    <Button x:Name="Play" Content="&#xE768;" DockPanel.Dock="Left" Click="Playback" Visibility="Collapsed" AutomationProperties.Name="Play or pause"/>
+    <TextBlock x:Name="PositionLabel" DockPanel.Dock="Right" Foreground="{DynamicResource DockAccent}"/>
+    <TextBlock x:Name="Details" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource DockMuted}"/>
+   </DockPanel>
+   <Border Background="{DynamicResource DockTrack}" CornerRadius="10" Padding="12">
+    <Grid>
+     <MediaElement x:Name="Player" LoadedBehavior="Manual" UnloadedBehavior="Close" MediaFailed="Failed" MediaEnded="Ended" Stretch="Uniform"/>
+     <Image x:Name="Picture" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+     <TextBox x:Name="Document" IsReadOnly="True" BorderThickness="0" Background="Transparent" Foreground="{DynamicResource DockText}" FontFamily="Consolas" FontSize="14" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
+     <StackPanel x:Name="Fallback" VerticalAlignment="Center">
+      <ContentControl x:Name="Artwork" HorizontalAlignment="Center" ContentTemplate="{StaticResource FileArtwork}"/>
+      <TextBlock x:Name="Notice" Margin="0,10,0,0" TextAlignment="Center" TextWrapping="Wrap"/>
+     </StackPanel>
+    </Grid>
+   </Border>
+  </DockPanel>
+ </Border>
+</Window>

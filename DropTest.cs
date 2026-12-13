@@ -125,6 +125,12 @@ static class DropTest
                 popup.Heading.Text = "Work";
                 grid.Focus();
                 Check(new PinOverlay(store).GroupName(link) == "Work" && first.GroupName == "Work", "save group name");
+                var workspace = new PinOverlay(store);
+                var savedGroups = workspace.Capture();
+                workspace.RestoreGroups(savedGroups with { Groups = [] });
+                Check(workspace.Groups.Length == 0, "alternate workspace ungroups existing pins");
+                workspace.RestoreGroups(savedGroups);
+                Check(new PinOverlay(store).GroupName(link) == "Work", "workspace restores named groups");
                 var memberButton = (Button)grid.Children[1];
                 Check(memberButton.CaptureMouse() && dock.StartMemberDrag(popup, memberButton, tile, first, _ => { }),
                     "member drag captures across popup and dock");
@@ -202,6 +208,25 @@ static class DropTest
                     store.Load().Take(2).SequenceEqual([added, extra]) && ((Tile)dock.Apps.Children[1]).ItemPath == extra,
                     "desktop insert between icons persists");
                 Check(new PinOverlay(store).Groups.Length == 0 && dock.Apps.Children.Contains(tile), "ungroup");
+                dock.Move((Tile)dock.Apps.Children[1], (Tile)dock.Apps.Children[0], 0);
+                dock.UpdateLayout();
+                var newGroup = (Tile)dock.Apps.Children[0];
+                dock.TrackPinGroup(newGroup, 0);
+                dock.TrackPinGroup(newGroup, 2000);
+                Check(!app.Windows.OfType<GroupPopup>().Any(), "drag hover respects disabled group hover");
+                dock.Configure(new DockOptions(SpringDelay: 600));
+                dock.TrackPinGroup(newGroup, 3000);
+                dock.TrackPinGroup(newGroup, 3500);
+                Check(!app.Windows.OfType<GroupPopup>().Any(), "pin drag waits for the configured spring delay");
+                dock.TrackPinGroup(newGroup, 3600);
+                Check(app.Windows.OfType<GroupPopup>().Single().AllowDrop, "spring group accepts desktop drops");
+                dock.EndPinHover();
+                Check(!app.Windows.OfType<GroupPopup>().Any() && newGroup.Members.Length == 2, "cancel spring group keeps original members");
+                var external = Path.Combine(root, "external.txt");
+                File.WriteAllText(external, "source");
+                Check(dock.AcceptDrop(Files(external), DragDropEffects.Link, group: newGroup) == DragDropEffects.Link &&
+                    new PinOverlay(store).Groups.Any(g => g.Length == 3 && g.Last() == external) &&
+                    File.ReadAllText(external) == "source", "pin inside open group preserves original file");
                 Check(await Task.Run(() => signal.WaitOne(5000)), "launch shortcut with arguments");
                 Check(File.ReadAllBytes(link).SequenceEqual(original) && File.ReadAllText(document) == "unchanged" && Directory.Exists(folder), "originals unchanged");
                 app.Shutdown(0);

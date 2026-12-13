@@ -10,13 +10,50 @@ internal record FileEntry(string FullPath, bool Folder, long Length, long Modifi
         $"{Length / 1024d:N1} KB" : $"{Length / 1048576d:N1} MB";
 }
 internal record FileRequest(string Op, string Path, string? Name = null, long Length = 0,
-    long Offset = 0, int Size = 0, long Modified = 0);
-internal record FileReply(FileEntry[]? Items = null, string? Value = null, string? Error = null)
+    long Offset = 0, int Size = 0, long Modified = 0, string? Token = null, string? Hash = null, FileEntry? Existing = null, bool Pages = false);
+internal record FileReply(FileEntry[]? Items = null, string? Value = null, string? Error = null, bool More = false)
 {
     [JsonIgnore] public byte[]? Data { get; set; }
+
+    // Keep each JSON frame small on both TLS and component pipes. The consumer
+    // publishes one complete snapshot, so a cancelled listing cannot look empty.
+    internal IEnumerable<FileReply> Frames()
+    {
+        if (Items is not { Length: > 0 } items) { yield return this; yield break; }
+        for (int start = 0; start < items.Length;)
+        {
+            int end = start, chars = 0;
+            while (end < items.Length && end - start < 2048 && chars < 256 * 1024)
+                chars += items[end++].FullPath.Length;
+            yield return this with { Items = start == 0 && end == items.Length ? items : items[start..end], More = end < items.Length };
+            start = end;
+        }
+    }
+
+    internal async Task<FileReply> Assemble(Func<Task<FileReply>> readNext, CancellationToken ct)
+    {
+        if (!More) return this;
+        var rows = new List<FileEntry>();
+        var page = this;
+        long chars = 0;
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (page.Error != null || page.Items is not { Length: > 0 and <= 2048 } batch ||
+                rows.Count + batch.Length > 500000) throw new IOException("Invalid or oversized folder listing.");
+            foreach (var item in batch)
+            {
+                if (item?.FullPath == null || (chars += item.FullPath.Length) > 64000000)
+                    throw new IOException("Invalid or oversized folder path.");
+            }
+            rows.AddRange(batch);
+            if (!page.More) return this with { Items = rows.ToArray(), More = false };
+            page = await readNext().ConfigureAwait(false);
+        }
+    }
 }
 
-internal sealed class FileHost : IDisposable
+internal sealed partial class FileHost : IDisposable
 {
     internal const int Chunk = 8 * 1024 * 1024;
     readonly ConcurrentDictionary<(string, string), Upload> uploads = new();
@@ -29,7 +66,7 @@ internal sealed class FileHost : IDisposable
     }, null, 60000, 60000);
 
     internal static bool LocalDrive(DriveInfo d) => d.DriveType is DriveType.Fixed or DriveType.Removable && d.IsReady;
-    static string Leaf(string name)
+    internal static string Leaf(string name)
     {
         if (string.IsNullOrWhiteSpace(name) || name is "." or ".." || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
             name.EndsWith('.') || name.EndsWith(' ') || System.Text.RegularExpressions.Regex.IsMatch(name,
@@ -69,7 +106,7 @@ internal sealed class FileHost : IDisposable
         bool folder = info.Attributes.HasFlag(FileAttributes.Directory);
         return new(path, folder, folder ? 0 : info.Length, info.LastWriteTimeUtc.Ticks);
     }
-    internal static FileEntry[] List(string folder, bool copying = false)
+    internal static FileEntry[] List(string folder, bool copying = false, CancellationToken token = default)
     {
         if (folder == "") return DriveInfo.GetDrives().Where(LocalDrive).Select(d => new FileEntry(d.Name, true, 0, 0)).ToArray();
         var items = new List<FileEntry>();
@@ -77,6 +114,7 @@ internal sealed class FileHost : IDisposable
         {
             try
             {
+                token.ThrowIfCancellationRequested();
                 if ((file.Attributes & FileAttributes.ReparsePoint) != 0)
                 {
                     if (copying) throw new IOException("Folder contains a link or a cloud placeholder: " + file.Name);
@@ -97,12 +135,17 @@ internal sealed class FileHost : IDisposable
         ct.ThrowIfCancellationRequested();
         if (r.Size < 0 || r.Size > Chunk || r.Offset < 0 || r.Length < 0) throw new IOException("Invalid file range.");
         var key = (id, r.Path);
+        if (r.Op == "storage")
+            return (new(DriveInfo.GetDrives().Where(LocalDrive).Select(d => new FileEntry(d.Name, true, d.AvailableFreeSpace, 0)).ToArray()), null);
+        if (r.Op == "capabilities") return (new(Value: "checkpoint-v1"), null);
+        if (r.Op is "stage" or "check" or "park" or "discard" or "commit" or "digest" or "removeVerified" or "verify")
+            return (await Checkpoint(id, r, ct), null);
         if (r.Op == "part")
         {
             if (!uploads.TryGetValue(key, out var upload)) throw new IOException("Upload expired.");
             var buffer = new byte[r.Size];
             await input.ReadExactlyAsync(buffer, ct);
-            await upload.Write(buffer, r.Offset, ct);
+            await upload.Write(buffer, r.Offset, ct, r.Hash);
             return (new(), null);
         }
         if (r.Op is "finish" or "cancel")
@@ -121,7 +164,8 @@ internal sealed class FileHost : IDisposable
             }
             return (new(Value: folder), null);
         }
-        if (r.Op is "list" or "contents") return (new(List(r.Path, r.Op == "contents")), null);
+        if (r.Op == "search") return (new(SmartSearch.Search(r.Path, r.Name ?? "", ct)), null);
+        if (r.Op is "list" or "contents") return (new(List(r.Path, r.Op == "contents", ct)), null);
         var path = Local(r.Path);
         switch (r.Op)
         {
@@ -152,6 +196,12 @@ internal sealed class FileHost : IDisposable
                 var dest = Path.Combine(Path.GetDirectoryName(path) ?? throw new IOException("Cannot rename a drive."), Leaf(r.Name!));
                 if (Directory.Exists(path)) Directory.Move(path, dest); else File.Move(path, dest);
                 return (new(), null);
+            case "removeEmpty":
+                if (Path.GetDirectoryName(path) == null || !Directory.Exists(path))
+                    throw new IOException("The original folder is no longer present.");
+                // Directory.Delete cannot fall back to deleting a replacement file.
+                Directory.Delete(path, false);
+                return (new(Value: "removed"), null);
             case "delete":
                 if (Path.GetDirectoryName(path) == null) throw new IOException("Cannot delete a drive.");
                 if (Directory.Exists(path)) Directory.Delete(path, false); else File.Delete(path);
@@ -160,33 +210,45 @@ internal sealed class FileHost : IDisposable
         }
     }
 
-    sealed class Upload : IDisposable
+    sealed partial class Upload : IDisposable
     {
         readonly FileStream stream;
         readonly string temp, target;
         readonly long length;
         readonly ConcurrentDictionary<long, bool> chunks = new();
         internal long Active = Environment.TickCount64;
-        internal Upload(string folder, string name, long length, string token)
+        internal Upload(string folder, string name, long length, string token, bool durable = false)
         {
             target = Path.Combine(folder, name);
             temp = Path.Combine(folder, ".resdock-" + token + ".part");
             this.length = length;
-            stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous | FileOptions.RandomAccess);
+            keep = durable;
+            bool resume = durable && File.Exists(temp);
+            if (resume) Local(temp);
+            stream = new FileStream(temp, resume ? FileMode.Open : FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 4096, FileOptions.Asynchronous | FileOptions.RandomAccess);
+            if (stream.Length > length) { stream.Dispose(); throw new IOException("Invalid partial file length."); }
         }
-        internal async Task Write(byte[] bytes, long offset, CancellationToken ct)
+        internal async Task Write(byte[] bytes, long offset, CancellationToken ct, string? hash)
         {
             if (offset % Chunk != 0 || offset >= length || bytes.Length != Math.Min(Chunk, length - offset) ||
                 !chunks.TryAdd(offset, false)) throw new IOException("Invalid chunk.");
             Active = Environment.TickCount64;
             await RandomAccess.WriteAsync(stream.SafeFileHandle, bytes, offset, ct);
+            if (keep && (hash == null || !await Verify(offset, hash, ct))) throw new IOException("Chunk verification failed.");
             chunks[offset] = true;
         }
-        internal string Finish()
+        internal string Finish(FileEntry? replace = null)
         {
             if (chunks.Count != length / Chunk + (length % Chunk == 0 ? 0 : 1) || chunks.Values.Any(v => !v))
                 throw new IOException("Incomplete transfer.");
+            stream.Flush(true);
             stream.Dispose();
+            if (replace != null)
+            {
+                if (Info(Local(target)) != replace || replace.Folder) throw new IOException("Destination changed before replacement.");
+                File.Replace(temp, target, target + ".resdock-" + Guid.NewGuid().ToString("N") + ".bak");
+                return target;
+            }
             string dest = target;
             for (int i = 2; Path.Exists(dest); i++)
                 dest = Path.Combine(Path.GetDirectoryName(target)!, $"{Path.GetFileNameWithoutExtension(target)} ({i}){Path.GetExtension(target)}");
@@ -196,8 +258,14 @@ internal sealed class FileHost : IDisposable
         public void Dispose()
         {
             stream.Dispose();
+            if (keep) return;
             try { File.Delete(temp); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
+    }
+    internal void Revoke(string id)
+    {
+        foreach (var key in uploads.Keys)
+            if (key.Item1 == id && uploads.TryRemove(key, out var part)) part.Dispose();
     }
     public void Dispose()
     {
@@ -208,7 +276,7 @@ internal sealed class FileHost : IDisposable
     }
 }
 
-internal sealed class Transfers(Func<LanService?> service) : IDisposable
+internal sealed partial class Transfers(Func<LanService?> service) : IDisposable
 {
     readonly FileHost local = new();
     internal Task<FileReply> Request(Peer? peer, FileRequest request, CancellationToken ct = default, byte[]? data = null)

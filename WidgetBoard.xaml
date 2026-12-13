@@ -1,0 +1,42 @@
+<UserControl x:Class="ResDock.WidgetBoard" x:ClassModifier="internal"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Width="342" Foreground="{DynamicResource DockText}" FontFamily="Segoe UI Variable Text">
+ <UserControl.Resources>
+  <ResourceDictionary>
+   <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="FileStyles.xaml"/></ResourceDictionary.MergedDictionaries>
+   <Style TargetType="ProgressBar"><Setter Property="Background" Value="{DynamicResource DockTrack}"/><Setter Property="Height" Value="5"/><Setter Property="Margin" Value="0,6,0,10"/><Setter Property="BorderThickness" Value="0"/></Style>
+  </ResourceDictionary>
+ </UserControl.Resources>
+ <Border CornerRadius="16" BorderBrush="{DynamicResource DockRim}" BorderThickness="1" Background="{DynamicResource DockPopup}" Padding="18,12">
+  <StackPanel>
+   <DockPanel>
+    <Button Uid="&#xE711;" DockPanel.Dock="Right" Click="Dismiss" Padding="8,4,0,4" AutomationProperties.Name="Close widgets"/>
+    <Grid>
+     <StackPanel>
+      <TextBlock x:Name="Clock" FontSize="32" FontWeight="SemiBold"/>
+      <TextBlock x:Name="Day" Foreground="{DynamicResource DockAccent}"/>
+     </StackPanel>
+     <Thumb x:Name="Grip" Cursor="SizeAll" Opacity="0" AutomationProperties.Name="Move widgets"/>
+    </Grid>
+   </DockPanel>
+   <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource DockTrack}" Margin="0,14,0,10"/>
+   <TextBlock x:Name="Processor" FontWeight="SemiBold" Text="Processor"/>
+   <ProgressBar x:Name="Cpu" Foreground="{DynamicResource DockCpu}" AutomationProperties.Name="CPU utilisation"/>
+   <TextBlock x:Name="Memory" FontWeight="SemiBold" Text="Memory"/>
+   <ProgressBar x:Name="Ram" Foreground="{DynamicResource DockMemory}" AutomationProperties.Name="Memory utilisation"/>
+   <TextBlock x:Name="Graphics" FontWeight="SemiBold" Text="GPU"/>
+   <ProgressBar x:Name="Gpu" Foreground="{DynamicResource DockAccent}" AutomationProperties.Name="GPU utilisation"/>
+   <TextBlock x:Name="Network" Foreground="{DynamicResource DockMuted}" Margin="0,3"/>
+   <TextBlock x:Name="Disk" Foreground="{DynamicResource DockMuted}" Margin="0,3" Text="Disk · measuring activity…"/>
+   <TextBlock x:Name="Storage" Foreground="{DynamicResource DockMuted}" Margin="0,3" MaxHeight="68"/>
+   <TextBlock Text="ACTIVE APPS" FontSize="11" Foreground="{DynamicResource DockAccent}" FontWeight="Bold" Margin="0,11,0,5"/>
+   <TextBlock x:Name="Apps" TextTrimming="CharacterEllipsis" LineHeight="21" MaxHeight="86"/>
+   <TextBlock x:Name="Devices" Margin="0,12,0,0" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource DockMuted}"/>
+   <WrapPanel Margin="0,9,0,0">
+    <Button Uid="&#xE896;" x:Name="Transfers" Content="Transfers"/>
+    <Button Uid="&#xE787;" Content="Calendar" x:Name="CalendarButton" Click="ToggleCalendar"/>
+   </WrapPanel>
+   <Calendar Visibility="Collapsed" x:Name="Calendar" Margin="0,8,0,0"/>
+  </StackPanel>
+ </Border>
+</UserControl>

@@ -129,7 +129,8 @@ public partial class DockWindow
         notice.SetResourceReference(TextBlock.ForegroundProperty, "DockText");
         ((Border)dropNotice.Child).SetResourceReference(Border.BackgroundProperty, "DockPopup");
         dismiss.Tick += (_, _) => HideNotice();
-        Closed += (_, _) => HideNotice();
+        pinTimer.Tick += CheckPinHover;
+        Closed += (_, _) => { EndPinHover(); HideNotice(); };
         AllowDrop = true;
         PreviewDragEnter += DragFeedback;
         PreviewDragOver += DragFeedback;
@@ -156,13 +157,16 @@ public partial class DockWindow
         dismiss.Stop();
         bool valid = e.Effects != DragDropEffects.None;
         Surface.SetResourceReference(Border.BorderBrushProperty, valid ? "DockCpu" : "DockRim");
-        var (target, side) = Insertion(e.GetPosition(Strip).X);
+        var pointer = e.GetPosition(Strip);
+        var (hover, region) = Destination(pointer);
+        TrackPinGroup(valid && region == 0 ? hover : null, Environment.TickCount64);
+        var (target, side) = Insertion(pointer.X);
         ShowMarker(valid ? target : null, side);
         notice.Text = valid ? "Release to pin to ResDock" : "Drag files, folders or shortcuts from Explorer";
         dropNotice.IsOpen = true;
     }
 
-    // A desktop drop always inserts between visible blocks, never inside a group.
+    // A drop on the strip inserts between blocks. Only dropping into a popup adds group members.
     (Tile? target, int side) Insertion(double x)
     {
         Tile? last = null;
@@ -189,15 +193,16 @@ public partial class DockWindow
         return SaveOrder(order, pins.Concat(added).ToHashSet(comparer), overlay.Groups);
     }
 
-    internal DragDropEffects AcceptDrop(IDataObject data, DragDropEffects allowed, double? x = null)
+    internal DragDropEffects AcceptDrop(IDataObject data, DragDropEffects allowed, double? x = null, Tile? group = null)
     {
+        EndPinHover();
         HideNotice();
         var effect = Pins.Effect(data, allowed);
         try
         {
             var batch = effect == DragDropEffects.None ? new Pins.Batch([], 0, 1) : Pins.ReadDrop(data, pins);
             if (batch.Added.Count == 0) effect = DragDropEffects.None;
-            else if (!InsertPins(batch.Added, x)) return DragDropEffects.None;
+            else if (!(group == null ? InsertPins(batch.Added, x) : AddToGroup(group, batch.Added))) return DragDropEffects.None;
             else if (Latest != null)
             {
                 var last = Apps.Children.Cast<Tile>().FirstOrDefault(t => t.ItemPath.Equals(batch.Added[^1], StringComparison.OrdinalIgnoreCase));

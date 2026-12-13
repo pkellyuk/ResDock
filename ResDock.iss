@@ -1,8 +1,9 @@
-#define Version "0.5.0"
+#define Version "2.0.0"
+#define DisplayVersion "2.0.0-preview.1"
 [Setup]
 AppId=ResDock
 AppName=ResDock
-AppVersion={#Version}
+AppVersion={#DisplayVersion}
 VersionInfoVersion={#Version}.0
 DefaultDirName={localappdata}\Programs\ResDock
 PrivilegesRequired=lowest

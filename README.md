@@ -1,6 +1,10 @@
-# ResDock · Windows 11 milestone 1
+# ResDock for Windows 11
 
-Download [Setup.exe](https://github.com/pkellyuk/ResDock/releases/latest/download/Setup.exe) for Windows 11 x64. Exit any running copy of ResDock before installing. Setup includes the .NET runtime, installs for the current user and adds desktop and Start menu shortcuts. If a ResDock desktop shortcut already exists on first install, look for **ResDock (Installed)**. Remove the app through Windows Settings → Apps → Installed apps.
+**ResDock 2.0.0-preview.1** · [Progress and validation](PROGRESS.md) · [Roadmap](ROADMAP.md)
+
+[Download the preview installer](https://github.com/pkellyuk/ResDock/releases/download/v2.0.0-preview.1/Setup.exe) for multi-PC testing. The preview is unsigned and uses the same installation and settings as the stable version. See the [test checklist](VALIDATION.md) before pairing.
+
+Download [stable Setup.exe](https://github.com/pkellyuk/ResDock/releases/latest/download/Setup.exe) for Windows 11 x64. Exit any running copy of ResDock before installing. Setup includes the .NET runtime, installs for the current user and adds desktop and Start menu shortcuts. If a ResDock desktop shortcut already exists on first install, look for **ResDock (Installed)**. Remove the app through Windows Settings → Apps → Installed apps.
 
 ![ResDock showing pinned apps and system indicators along the bottom of a Windows 11 desktop](Assets/ResDock-desktop.png)
 
@@ -8,7 +12,7 @@ Download [Setup.exe](https://github.com/pkellyuk/ResDock/releases/latest/downloa
 
 Double-click **Run-ResDock.cmd** or open **bin\Release\net10.0-windows\ResDock.exe**. Use **⋮ → Exit ResDock** to quit. The launcher builds the Release executable if absent. Rebuild after source edits. Requires a 64-bit Windows 11 desktop with Explorer and the .NET 10 Desktop Runtime. Building requires the .NET 10 SDK. No third-party packages.
 
-Explorer still owns the shell, tray and taskbar. ResDock sits above the primary taskbar and overlays application content. It changes no shell, startup, auto-hide, registry or taskbar settings. Pin edits are saved in %LOCALAPPDATA%\ResDock\pins.txt. Remove that file with ResDock closed to restore the initial Explorer and Edge pins where installed.
+Explorer still owns the shell, tray and taskbar. ResDock sits above the selected display’s taskbar and overlays application content. It changes no shell, startup, auto-hide, registry or taskbar settings. Pin edits are saved in %LOCALAPPDATA%\ResDock\pins.txt. Remove that file with ResDock closed to restore the initial Explorer and Edge pins where installed.
 
 ## Desktop and nearby files
 
@@ -26,11 +30,40 @@ Each paired PC appears on the ResDock desktop with its device name when both opt
 2. Select the other PC on each screen and choose **Pair selected PC**. Compare all five groups of characters before accepting on both PCs.
 3. Pairing grants persistent read, write and delete access to files on all local fixed and removable drives accessible to the running Windows account. There are no per-transfer approvals. Use **Unpair** to revoke access on this PC. Disable sharing or exit to stop the service. Pairings survive restarts.
 4. Select a paired PC and drop files in Nearby devices to send them to its user profile’s Downloads\ResDock folder. You can also choose files and press **Send**. Open **Browse drives** to choose an exact location.
-5. In **⋮ → Browse files**, use **New window** (Ctrl+N) for side-by-side browsing. Drag files or folders between ResDock windows, drop them onto a paired PC button, or use Ctrl+C and Ctrl+V. Double-click a remote file to download it. Use F5 to refresh, F2 to rename and Delete to permanently remove a file or empty folder after confirmation.
+5. In **⋮ → Browse files**, use **New window** (Ctrl+N) for side-by-side browsing. Drag files or folders between ResDock windows, drop them onto a paired PC button, or use Ctrl+C and Ctrl+V. Double-click a remote file to download it. Use F5 to refresh, F2 to rename and Delete to request removal. Local deletion uses the Recycle Bin where supported. Remote deletion is permanent and asks for confirmation.
 
 Transfers copy the original. Large files use up to four workers, each handling an 8 MiB chunk. A completed file takes its final name only after all chunks arrive. Duplicate filenames get a numbered suffix. Choose a new destination for conflicting folder names. Cancellation can leave completed files in a partially copied folder. Links, cloud reparse points, mapped network drives and UNC paths are excluded. The browser hides hidden and system entries, but copying a whole folder includes hidden files. Remote selections work inside ResDock, not as Windows Explorer virtual files.
 
 The per-user identity and pairing list are stored under %LOCALAPPDATA%\ResDock. The identity uses Windows user data protection. Test with `--lan-test` (isolated loopback identities) and `--files-test` (temporary browser fixtures). The separate `--discovery-test` advertises a temporary ID on the LAN for about nine seconds. The `--desktop-restore-test` briefly suppresses the native icon view and verifies restoration.
+
+## Working with paired computers
+
+**Nearby devices** shows free space and an identity for the selected computer. Identical device names get an identity suffix. Use **Search PC** for names and filters, **Favourites** for remote bookmarks and **Discover** to return to pairing. Double-click a result to browse a folder or preview a file. With the desktop enabled you can pin live folders.
+
+Right-click items in Files to add them to the transfer shelf. Choose a destination PC, review the sources, then use **Send shelf**. The shelf lasts until you close Nearby devices. Copies between two other PCs pass through this PC.
+
+- Clipboard and handoff start off for every device. Enable a feature on both computers to use it. **Send text** puts up to 3,000 characters in a two-minute inbox. Choose **Copy received text** to use it. Automatic sharing can transmit sensitive text and replace your clipboard. Untick automatic sharing to pause it. ResDock skips clipboard formats marked private and does not queue clipboard data for offline PCs.
+- File and folder handoff shares a location for two minutes. The receiving user chooses **Open handoff** to browse a folder or preview a file. Handoff never launches a received program.
+- **Folder synchronisation** runs on request. Choose two folders, optionally enable two-way sync, then preview changes. Preview reads visible files on both sides to compare content. **Apply and save** queues eligible copies and records this pair. The next preview uses the last successful comparison to detect offline edits. Both sides changing the same file creates a conflict. Keep both versions until you resolve it manually. Deletions never propagate. Select a missing item and use **Restore missing** to add recovery to the preview. A replacement keeps a sibling .bak file. Inspect backups before removing them.
+
+## Desktop, Files and search
+
+- Right-click the desktop for shortcuts, folder portals, stacks and widgets. To pin a local item inside a dock group, hold it over the centre of the group and drop it in the popup. Dropping directly on the strip inserts between icons. Group hover and spring-loaded folders must both be enabled for delayed opening. Drag a selection to move it together. Portals show up to 500 items. Space previews a selection in Files. Arrows step through items and Escape closes. Text is limited to 128 KiB. Images and first-page PDFs are limited to 8 MiB of input. Supported local music and video require pressing Play.
+- Ctrl+K searches commands for the current selection, folder and workspace. Ctrl+T opens a tab, Ctrl+W closes it and Ctrl+Shift+T reopens it. F3 switches split view, Tab switches panes, Ctrl+L edits the path and Ctrl+D bookmarks a location. Use Ctrl+F5 to copy or F6 to move to the other pane. Moves require verification support. The Workspace menu saves tabs and pane locations. If a saved computer is unavailable, use Retry after reconnecting to restore just the missing tabs.
+- A drag shows the target PC and folder in the status area. A disconnected pane keeps its device identity and refuses drops. The transfer centre offers pause, resume, priority, limits and cancellation. Right-click empty space and choose **Paste with options** for conflict handling. The default keeps both copies. Older receivers support basic copying with fewer recovery features. A failed verified move can leave copies on both devices. Inspect the history before retrying.
+- Ctrl+Alt+Space opens search by default. Try **type:pdf size:>2M**, **pc:CYLON notes** or **pc:\* date:today**. Results cover up to 30,000 entries in standard personal folders per device. Pin a single-device query as a live desktop portal. Metadata caching and local text indexing are separate options. File changes refresh the affected directories. Visible paired queries refresh every 15 seconds. **content:budget** searches the in-memory index of small text files, limited to 64 KiB each and 8 MiB of source text in total.
+- Use Window overview to filter, tile and activate windows. Right-click a preview to snap, save a custom zone or move to another monitor. Layouts capture visible windows, current dock groups and the last saved Files workspace. Restore positions for running apps, apply groups or focus the dock on those apps separately. Clear dock focus to restore normal brightness.
+- Settings include display selection, icon spacing, zoom, motion and appearance profiles. Custom icon PNGs live in %LOCALAPPDATA%\ResDock\icons. Use the executable stem for the filename, for example notepad.png.
+
+## Recovery in the development build
+
+The dock starts separate processes for the desktop, Files and transfers as needed. The transfer process owns nearby devices, LAN connections and the progress window. Closing or restarting Files leaves copies running. Closing the transfer centre hides it. Exiting ResDock shuts down the workers. Reopen Transfers to resume a checkpointed job after a restart. The receiver validates saved chunks before reuse. A restart can reclaim a partial upload immediately using the original pairing and job identity. Keep the original devices paired and use Cancel to discard a partial file while the receiver is reachable. Local job and sync records use Windows user data protection. The first migration backs up existing settings, pins and identity under %LOCALAPPDATA%\ResDock\backups\before-v1. Keep that folder private.
+
+Use **⋮ → Restart Files** or **Restart desktop** to recover one surface. **Ctrl+Alt+Shift+R** restarts the enabled desktop and the running Files process together when the shortcut is available. This closes all Files windows and opens This PC in a fresh process. The dock attempts one automatic restart per component per minute. After repeated failures, save settings to retry the desktop and sharing, or choose Browse files to reopen Files.
+
+Launch the executable with `--safe` while ResDock is closed to start with default settings and desktop, sharing, taskbar hiding and pin sync disabled. Two incomplete starts within two minutes also trigger safe mode on the next start. Saved preferences remain intact unless you save settings. Small rotating logs under %LOCALAPPDATA%\ResDock record process timings, stalls and restarts without filenames or credentials.
+
+Run `--component-test` for a cross-process loopback transfer and recovery test. With the regular dock closed, `--supervisor-test` briefly shows the overlay, checks independent child restarts and verifies that Explorer icon visibility is restored. Logs are in the Windows temporary folder.
 
 ## Dock settings
 
@@ -44,7 +77,7 @@ Use **⋮ → Dock settings…** or run the launcher again to open settings even
 | Start height reduction | Subtract 0–68 device-independent pixels from the usual height while Start or Search is open. Defaults to 20, with a minimum resulting height of 40. Choose zero to disable shrinking. |
 | Dodge windows | Off by default. Checks the usual dock rectangle against visible window frames, including maximized windows. It ignores ResDock, desktop surfaces, taskbars, minimized and DWM-cloaked windows, and some non-activating overlays. It reserves no space. Brief overlaps and transitions are filtered. |
 | Stay on top | On by default and independent of dodge. Turning it off permits other windows to cover the dock. Revealing a dodged dock temporarily brings it forward. |
-| Position | Work area places the dock above the Windows taskbar by default. Physical screen edge can overlap the native taskbar. Both use the primary display. |
+| Position | Work area places the dock above the Windows taskbar by default. Physical screen edge can overlap the native taskbar. Select a monitor in settings. The primary display is the fallback. |
 | Bottom gap | 0–32 device-independent pixels, initially 12. Choose physical screen edge and zero for a flush bottom. |
 | Dock height | 52–108 device-independent pixels, initially 76. Scales the whole surface including icons, meters, clock and hit targets. Narrow displays may limit the scale. |
 | Hide the Windows taskbar | Off by default. On Save, temporarily suppresses Explorer taskbars on all displays while the dock runs, including while dodged. The recovery helper temporarily reclaims an identifiable bottom taskbar reservation for maximized windows. |
@@ -92,7 +125,7 @@ Drag one or more desktop or File Explorer items anywhere onto ResDock. A turquoi
 
 Click outside a menu once to dismiss it, including on the desktop. Escape closes the deepest open submenu first. While a menu is open, ResDock observes left clicks and temporarily registers plain Escape so the dock can leave focus with another app. If another program reserves Escape, use an outside click.
 
-- Start, Search and Task View use Win, Win+S and Win+Tab. The sliders use Win+A and the clock uses Win+N. Release modifier keys before clicking.
+- Start opens Windows Start. Search and overview open ResDock views. Right-click them for Windows Search and Task View. The sliders use Win+A and the clock uses Win+N. Release modifier keys before clicking.
 - Click a closed pin to launch. Click one window to focus, minimize or restore. Multiple windows get a count badge and title picker. Scroll over a group to cycle windows. If the strip overflows, scrolling moves the strip instead.
 - The monitor with a cyan pulse on the right opens Windows Task Manager (Ctrl+Shift+Esc).
 - Right-click a running app and choose **Close window**. For multiple windows, choose **Close — window title** to close just that window. The app handles save prompts and cancellation. Apps that minimize to the tray can keep running. Windows can block requests to elevated apps.
@@ -180,10 +213,10 @@ On the test display, existing and newly maximized frames reached pixel 2160 duri
 
 ## Build Setup.exe
 
-With the .NET 10 SDK and Inno Setup 6 installed, run these commands in PowerShell from the repository root. Keep the publish version aligned with the Version define in ResDock.iss.
+With the .NET 10 SDK and Inno Setup 6 installed, run these commands in PowerShell from the repository root. Keep the project version aligned with DisplayVersion in ResDock.iss.
 
 ```powershell
-dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=0.5.0 -o bin\setup\payload
+dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o bin\setup\payload
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" ResDock.iss
 ```
 

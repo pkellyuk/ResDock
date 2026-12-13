@@ -7,6 +7,30 @@ internal sealed class PinOverlay
     internal record Layout(string[] Order, string[] Hidden, string[][]? Groups = null,
         Dictionary<string, string>? Names = null);
 
+    internal Layout Capture() => new(Visible.ToArray(), [], Groups, layout.Names);
+    internal void RestoreGroups(Layout saved)
+    {
+        // A workspace can regroup current pins, never resurrect or remove a pin.
+        var remaining = Visible.ToHashSet(cmp);
+        var groups = new List<string[]>();
+        var names = new Dictionary<string, string>(cmp);
+        foreach (var group in saved.Groups ?? [])
+        {
+            var members = group.Where(remaining.Remove).ToArray();
+            if (members.Length < 2) continue;
+            groups.Add(members);
+            if (saved.Names?.TryGetValue(group[0], out var name) == true) names[members[0]] = name;
+        }
+        foreach (var group in Groups)
+        {
+            var extra = group.Where(p => !Visible.Contains(p, cmp) || !saved.Order.Contains(p, cmp)).ToArray();
+            if (extra.Length < 2) continue;
+            groups.Add(extra);
+            names[extra[0]] = GroupName(group[0]);
+        }
+        SaveLayout(layout with { Groups = groups.ToArray(), Names = names });
+    }
+
     internal string GroupName(string member)
     {
         var group = Groups.FirstOrDefault(g => g.Contains(member, cmp));

@@ -34,6 +34,14 @@ static partial class Desktop
         return GetWindowRect(h, out var r) ? new(r.Left, r.Top, r.Right, r.Bottom) : null;
     }
 
+    internal static bool CoversScreen(nint window)
+    {
+        if (IsZoomed(window) || window == GetShellWindow() ||
+            Area(MonitorOf(window)) is not { } display || WindowBounds(window, true) is not PixelRect frame) return false;
+        var r = display.Screen;
+        return frame.Left <= r.Left && frame.Top <= r.Top && frame.Right >= r.Right && frame.Bottom >= r.Bottom &&
+            Obstructs(window, new System.Windows.Rect(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top));
+    }
     [DllImport("user32")] static extern bool IsZoomed(nint hwnd);
     [DllImport("user32")] static extern bool SetWindowPos(nint hwnd, nint after, int x, int y, int width, int height, uint flags);
 

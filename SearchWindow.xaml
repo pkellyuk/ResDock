@@ -1,0 +1,43 @@
+<Window x:Class="ResDock.SearchWindow" x:ClassModifier="internal"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="ResDock search" Width="720" Height="490" ShowInTaskbar="False" WindowStyle="None" ResizeMode="NoResize"
+ AllowsTransparency="True" Background="Transparent" Topmost="True" WindowStartupLocation="CenterScreen"
+ FontFamily="Segoe UI Variable Text" Foreground="{DynamicResource DockText}" PreviewKeyDown="Keys">
+ <Border Background="{DynamicResource DockPopup}" BorderBrush="{DynamicResource DockRim}" BorderThickness="1" CornerRadius="18" Margin="12" Padding="16,12">
+  <Border.Effect><DropShadowEffect Color="Black" ShadowDepth="3" Opacity=".35" BlurRadius="15"/></Border.Effect>
+  <DockPanel>
+   <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource DockTrack}" BorderThickness="0,0,0,1" Padding="5,6,5,14">
+    <DockPanel>
+     <TextBlock FontFamily="Segoe Fluent Icons" Text="&#xE721;" FontSize="23" Foreground="{DynamicResource DockAccent}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+     <Button DockPanel.Dock="Right" x:Name="Pin" Content="Save portal" Click="Save" Background="{DynamicResource DockSelected}" Foreground="{DynamicResource DockText}" BorderThickness="0" Padding="9,4" Margin="6,0,0,0"/>
+     <Grid>
+      <TextBlock x:Name="Hint" FontSize="20" Text="Search apps, windows, files or calculate" Foreground="{DynamicResource DockMuted}" VerticalAlignment="Center"/>
+      <TextBox x:Name="Input" AutomationProperties.Name="Universal search" FontSize="20" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource DockText}" CaretBrush="{DynamicResource DockText}" VerticalContentAlignment="Center" TextChanged="Change"/>
+     </Grid>
+    </DockPanel>
+   </Border>
+   <TextBlock DockPanel.Dock="Bottom" TextTrimming="CharacterEllipsis" x:Name="Status" Foreground="{DynamicResource DockMuted}" Margin="6,10,4,0"/>
+   <ListBox x:Name="Results" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource DockText}" Margin="0,8,0,0" MouseDoubleClick="Open" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+    <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem">
+     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
+      <Border Name="Tile" CornerRadius="10" Padding="12,7" Background="Transparent"><ContentPresenter/></Border>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tile" Property="Background" Value="{DynamicResource DockHover}"/></Trigger>
+       <Trigger Property="IsSelected" Value="True"><Setter TargetName="Tile" Property="Background" Value="{DynamicResource DockSelected}"/></Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate></Setter.Value></Setter>
+    </Style></ListBox.ItemContainerStyle>
+    <ListBox.ItemTemplate><DataTemplate>
+     <DockPanel>
+      <TextBlock FontFamily="Segoe Fluent Icons" Text="{Binding Glyph}" Foreground="{DynamicResource DockAccent}" VerticalAlignment="Center" FontSize="21" Margin="0,0,13,0"/>
+      <TextBlock Text="{Binding Kind}" DockPanel.Dock="Right" VerticalAlignment="Center" Foreground="{DynamicResource DockAccent}" Margin="12,0,0,0"/>
+      <StackPanel>
+       <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" FontSize="15"/>
+       <TextBlock Text="{Binding Detail}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource DockMuted}" FontSize="12"/>
+      </StackPanel>
+     </DockPanel>
+    </DataTemplate></ListBox.ItemTemplate>
+   </ListBox>
+  </DockPanel>
+ </Border>
+</Window>

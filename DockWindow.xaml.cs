@@ -156,7 +156,7 @@ public partial class DockWindow : Window
 
     public DockWindow() : this(new Pins()) { }
 
-    internal DockWindow(Pins storage, Preferences? config = null)
+    internal DockWindow(Pins storage, Preferences? config = null, bool safe = false)
     {
         overlay = new PinOverlay(storage);
         pins = overlay.Visible;
@@ -167,7 +167,7 @@ public partial class DockWindow : Window
         EnablePinDrops();
         preferences = config ?? new Preferences();
         dodgeTimer.Tick += (_, _) => CheckDodge();
-        Configure(preferences.Load());
+        Configure(safe ? new DockOptions(SyncWindowsPins: false) : preferences.Load());
         SetPinSync(options.SyncWindowsPins);
         SourceInitialized += (_, _) =>
         {
@@ -181,6 +181,7 @@ public partial class DockWindow : Window
         Loaded += (_, _) =>
         {
             Refresh(); timer.Start();
+            if (safe) MessageBox.Show("ResDock started in safe mode. Desktop, sharing and taskbar hiding are off for this session. Your saved preferences are unchanged.", "ResDock");
             if (windowsPins != null)
                 try { SetExtras(options, false); }
                 catch (Exception ex) { MessageBox.Show(ex.Message, "ResDock"); }
@@ -197,8 +198,13 @@ public partial class DockWindow : Window
         sampling = true;
         try
         {
+            UpdateDisplay();
             PollPins();
-            if (options.FollowAccent && options.Theme == "Blue") RefreshTheme();
+            if ((options.FollowAccent && options.Theme == "Blue") || SystemParameters.HighContrast != highContrast)
+            {
+                highContrast = SystemParameters.HighContrast;
+                RefreshTheme();
+            }
             Time.Text = DateTime.Now.ToString("HH:mm");
             Date.Text = DateTime.Now.ToString("ddd d MMM");
             var saved = pins.Where(Pins.CanMeasure).ToArray();
@@ -231,6 +237,9 @@ public partial class DockWindow : Window
             {
                 tiles[path] = tile = new Tile(path, overlay.LaunchPath(path)) { Style = (Style)FindResource(typeof(Button)) };
                 EnableDrag(tile);
+                tile.StyleTile(options);
+                tile.MouseEnter += (_, _) => { if (dragging == null) tile.Magnify(options, true); };
+                tile.MouseLeave += (_, _) => tile.Magnify(options, false);
                 tile.Click += (_, _) => { if (tile.Members.Length > 1) OpenGroup(tile); else Switch(tile); };
                 tile.PreviewMouseRightButtonUp += (_, e) =>
                 {
@@ -257,6 +266,9 @@ public partial class DockWindow : Window
         {
             var tile = blocks[i][0];
             tile.Display(blocks[i], foreground, blocks[i].Length > 1 ? overlay.GroupName(tile.ItemPath) : "");
+            if (focusApps is { Count: > 0 } && !SystemParameters.HighContrast &&
+                !blocks[i].Any(t => focusApps.Contains(t.ItemPath) || t.Windows.Any(w => focusApps.Contains(w.Path))))
+                tile.Opacity = .45;
             if (Apps.Children.IndexOf(tile) != i)
             {
                 Apps.Children.Remove(tile);
@@ -284,8 +296,8 @@ public partial class DockWindow : Window
 
     void Switch(Tile tile)
     {
-        if (desktopIcon != null && Path.IsPathFullyQualified(tile.ItemPath) && Directory.Exists(tile.ItemPath))
-            Browse(tile.ItemPath);
+        if (components?.Enabled.DesktopOverlay == true && Path.IsPathFullyQualified(tile.ItemPath) && Directory.Exists(tile.ItemPath))
+            components.Browse(tile.ItemPath);
         else if (tile.Windows.Count == 0) Launch(overlay.LaunchPath(tile.ItemPath));
         else if (tile.Windows.Count == 1) Activate(tile.Windows[0], true);
         else AppMenu(tile);
@@ -416,11 +428,11 @@ public partial class DockWindow : Window
     {
         var menu = Popup((Button)sender);
         Add(menu, "Dock settings…", ShowSettings);
-        if (desktopIcon != null || sharing != null) Add(menu, "Browse files", () => Browse(null));
-        if (sharing != null) Add(menu, "Nearby devices", () => Nearby());
+        components?.AddCommands(menu);
         menu.Items.Add(new Separator());
         Add(menu, "Show desktop", () => Send('D'));
-        Add(menu, "Widgets", () => Send('W'));
+        Add(menu, "Resource widgets", ShowWidgets);
+        Add(menu, "Windows Widgets", () => Send('W'));
         Add(menu, "Focus notification area", FocusTrayShortcut);
         menu.Items.Add(new Separator());
         Add(menu, "Exit ResDock", Close);
@@ -429,10 +441,17 @@ public partial class DockWindow : Window
 
     internal void ShowDockMenu(ContextMenu menu, string? title)
     {
+        StyleMenu(menu, title);
+        ShowMenu(menu);
+    }
+
+    static readonly ResourceDictionary menuStyles = new() { Source = new Uri("MenuTemplates.xaml", UriKind.Relative) };
+    internal static void StyleMenu(ContextMenu menu, string? title)
+    {
         menu.Tag = title;
-        menu.Template = (ControlTemplate)FindResource("DockMenuTemplate");
+        menu.Template = (ControlTemplate)menuStyles["DockMenuTemplate"];
         foreach (Control row in menu.Items)
-            row.Template = (ControlTemplate)FindResource(row is Separator ? "DockMenuDivider" : "DockMenuRow");
+            row.Template = (ControlTemplate)menuStyles[row is Separator ? "DockMenuDivider" : "DockMenuRow"];
         if (title != null)
         {
             menu.Opened += (_, _) =>
@@ -442,6 +461,5 @@ public partial class DockWindow : Window
                     label.Width = Math.Max(0, Math.Floor(menu.ActualHeight) - 20);
             };
         }
-        ShowMenu(menu);
     }
 }

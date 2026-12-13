@@ -1,0 +1,61 @@
+<UserControl x:Class="ResDock.FolderPortal" x:ClassModifier="internal"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ FontFamily="Segoe UI Variable Text" Foreground="{DynamicResource DockText}" AllowDrop="True" DragOver="Hover" Drop="Dropped">
+ <UserControl.Resources>
+  <ResourceDictionary>
+   <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="FileArtwork.xaml"/></ResourceDictionary.MergedDictionaries>
+   <Style TargetType="Button">
+    <Setter Property="FontFamily" Value="Segoe Fluent Icons"/><Setter Property="Foreground" Value="{DynamicResource DockText}"/>
+    <Setter Property="Width" Value="30"/><Setter Property="Height" Value="30"/><Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+     <Border x:Name="Tile" Background="Transparent" CornerRadius="7"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+     <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tile" Property="Background" Value="{DynamicResource DockHover}"/></Trigger></ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value></Setter>
+   </Style>
+  </ResourceDictionary>
+ </UserControl.Resources>
+ <Border x:Name="Frame" CornerRadius="15" Background="{DynamicResource DockPopup}" BorderBrush="{DynamicResource DockRim}" BorderThickness="1" Padding="12,8,12,6">
+  <DockPanel>
+   <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+    <Button DockPanel.Dock="Right" Content="&#xE711;" Click="Remove" ToolTip="Remove portal" AutomationProperties.Name="Remove portal"/>
+    <Button DockPanel.Dock="Right" Content="&#xE8A7;" Click="OpenFolder" ToolTip="Open in Files" AutomationProperties.Name="Open in Files"/>
+    <Button DockPanel.Dock="Right" Content="&#xE72C;" Click="Reload" ToolTip="Refresh" AutomationProperties.Name="Refresh"/>
+    <Grid Margin="3,4,5,0">
+     <StackPanel>
+      <TextBlock x:Name="Heading" FontWeight="SemiBold" FontSize="16" TextTrimming="CharacterEllipsis"/>
+      <TextBlock x:Name="Device" FontSize="11" Foreground="{DynamicResource DockAccent}" TextTrimming="CharacterEllipsis"/>
+     </StackPanel>
+     <Thumb x:Name="MoveGrip" Cursor="SizeAll" Opacity="0" AutomationProperties.Name="Move portal"/>
+    </Grid>
+   </DockPanel>
+   <DockPanel DockPanel.Dock="Bottom" Margin="2,6,0,0">
+    <Grid DockPanel.Dock="Right" Width="18" Height="18">
+     <Path Stroke="{DynamicResource DockMuted}" Data="M4,14 L14,4 M10,14 L14,10" StrokeThickness="1.5"/>
+     <Thumb x:Name="ResizeGrip" Cursor="SizeNWSE" Opacity="0" AutomationProperties.Name="Resize portal"/>
+    </Grid>
+    <TextBlock x:Name="Status" FontSize="11" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource DockMuted}"/>
+   </DockPanel>
+   <Border BorderBrush="{DynamicResource DockTrack}" BorderThickness="0,1" Padding="0,5">
+    <ListBox x:Name="Entries" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource DockText}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
+     PreviewMouseLeftButtonDown="Press" PreviewMouseMove="MoveItem" MouseDoubleClick="OpenItem" PreviewMouseRightButtonUp="ItemMenu">
+     <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem">
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
+       <Border Name="Row" Padding="4" CornerRadius="7" Background="Transparent"><ContentPresenter/></Border>
+       <ControlTemplate.Triggers>
+        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource DockHover}"/></Trigger>
+        <Trigger Property="IsSelected" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource DockSelected}"/></Trigger>
+       </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+     </Style></ListBox.ItemContainerStyle>
+     <ListBox.ItemTemplate><DataTemplate>
+      <DockPanel>
+       <Viewbox Width="28" Height="26" DockPanel.Dock="Left" Margin="0,0,8,0"><ContentControl Content="{Binding}" ContentTemplate="{StaticResource FileArtwork}"/></Viewbox>
+       <TextBlock Text="{Binding Detail}" DockPanel.Dock="Right" VerticalAlignment="Center" FontSize="11" Foreground="{DynamicResource DockMuted}" Margin="5,0,5,0"/>
+       <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" FontSize="13"/>
+      </DockPanel>
+     </DataTemplate></ListBox.ItemTemplate>
+    </ListBox>
+   </Border>
+  </DockPanel>
+ </Border>
+</UserControl>

@@ -15,14 +15,17 @@ internal partial class ThisPcIcon : Window
     internal record Link(string Path, string Label, double X, double Y);
     const string DevicePrefix = "device:";
     readonly Dictionary<string, Link> remembered = [];
-    readonly DockWindow dock;
+    readonly FileSession dock;
     readonly string file;
     readonly Dictionary<Button, Link> links = [];
-    internal ThisPcIcon(DockWindow dock, string? layout = null)
+    internal ThisPcIcon(FileSession dock, string? layout = null, Desktop.Display? display = null)
     {
         InitializeComponent();
         this.dock = dock;
-        file = layout ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ResDock", "desktop.json");
+        Display = display;
+        file = layout ?? Path.Combine(dock.DataRoot,
+            display == null ? "desktop.json" : $"desktop-{display.Key}.json");
+        EnableSelection();
         ResizeBoard();
         SourceInitialized += (_, _) =>
         {
@@ -33,6 +36,7 @@ internal partial class ThisPcIcon : Window
         Loaded += (_, _) =>
         {
             Desktop.Lower(new WindowInteropHelper(this).Handle);
+            if (Display != null) SetDisplay(Display);
             SystemParameters.StaticPropertyChanged += Changed;
         };
         Closed += (_, _) => SystemParameters.StaticPropertyChanged -= Changed;
@@ -50,7 +54,8 @@ internal partial class ThisPcIcon : Window
         try { if (File.Exists(file)) saved = JsonSerializer.Deserialize<Link[]>(File.ReadAllText(file)) ?? []; }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { }
         var main = saved.FirstOrDefault(l => l?.Path == "") ?? new("", "This PC", 10, 10);
-        Attach(OpenDrives, main);
+        if (Display == null) Attach(OpenDrives, main);
+        else Board.Children.Remove(OpenDrives);
         foreach (var item in saved)
         {
             if (item is not { Path.Length: > 0, Label.Length: > 0 }) continue;
@@ -58,6 +63,11 @@ internal partial class ThisPcIcon : Window
             else if (Path.IsPathFullyQualified(item.Path) && char.IsAsciiLetter(item.Path[0])) AddLink(item);
         }
         UpdateDevices();
+        LoadPortals();
+        LoadWidgets();
+        try { if (File.Exists(StackFile)) stackMode = File.ReadAllText(StackFile); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        BuildStacks();
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -91,11 +101,13 @@ internal partial class ThisPcIcon : Window
 
     internal void UpdateDevices()
     {
+        if (Display != null) return;
         var peers = dock.Peers.OrderBy(p => p.Name).ToArray();
         foreach (var button in links.Keys.Where(b => b.Tag is Peer).ToArray())
         {
             var old = links[button];
             remembered[old.Path] = old;
+            Choose(button, false);
             links.Remove(button);
             Board.Children.Remove(button);
         }
@@ -110,6 +122,7 @@ internal partial class ThisPcIcon : Window
             Board.Children.Add(button);
             Attach(button, new Link(id, peer.Name, location.X, location.Y));
         }
+        if (stacks.Count > 0) BuildStacks();
     }
 
     void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -118,8 +131,9 @@ internal partial class ThisPcIcon : Window
     }
     void ResizeBoard()
     {
-        var area = SystemParameters.WorkArea;
+        var area = Display?.Bounds ?? SystemParameters.WorkArea;
         Left = area.Left; Top = area.Top; Width = area.Width; Height = area.Height;
+        foreach (var portal in Portals) portal.Place(portal.Layout);
         foreach (var (button, link) in links.ToArray()) Position(button, new(link.X, link.Y));
     }
 
@@ -137,44 +151,14 @@ internal partial class ThisPcIcon : Window
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         File.WriteAllText(file + ".tmp", JsonSerializer.Serialize(links.Values.Concat(remembered.Values)));
         File.Move(file + ".tmp", file, true);
+        BuildStacks();
     }
 
     void Attach(Button button, Link link)
     {
         links[button] = link;
         Position(button, new(link.X, link.Y));
-        Point start = default, origin = default;
-        bool moved = false, released = false;
-        button.PreviewMouseLeftButtonDown += (_, e) =>
-        {
-            start = e.GetPosition(Board);
-            origin = new(Canvas.GetLeft(button), Canvas.GetTop(button));
-            moved = released = false;
-        };
-        button.PreviewMouseMove += (_, e) =>
-        {
-            if (!button.IsMouseCaptured || e.LeftButton != MouseButtonState.Pressed) return;
-            var delta = e.GetPosition(Board) - start;
-            if (!moved && delta.Length < SystemParameters.MinimumHorizontalDragDistance) return;
-            moved = true;
-            Panel.SetZIndex(button, 1);
-            Position(button, origin + delta);
-        };
-        button.PreviewMouseLeftButtonUp += (_, _) => released = true;
-        button.LostMouseCapture += (_, _) =>
-        {
-            if (!moved) return;
-            Panel.SetZIndex(button, 0);
-            if (!released) { Position(button, origin); return; }
-            var target = TargetAt(Mouse.GetPosition(Board), button);
-            if (button != OpenDrives && button.Tag == null && target != null)
-            {
-                Position(button, origin);
-                CopyTo(target, [links[button].Path]);
-            }
-            else Run(Save);
-        };
-        button.Click += (_, _) => { if (!moved) Open(button); };
+        MoveIcons(button);
     }
 
     void Open(Button button)
@@ -214,7 +198,8 @@ internal partial class ThisPcIcon : Window
     internal void Pin(string path, Point? point = null)
     {
         path = FileHost.Local(path);
-        var p = FreeSpot(point ?? new Point(10, 10));
+        var desired = point ?? new Point(10, 10);
+        var p = FreeSpot(snap ? Snap(desired) : desired);
         string label = Path.GetFileName(path);
         if (label.Length == 0) label = path;
         if (label.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) label = Path.GetFileNameWithoutExtension(label);
@@ -235,6 +220,7 @@ internal partial class ThisPcIcon : Window
 
     void BoardMenu(object sender, MouseButtonEventArgs e)
     {
+        if (InsidePortal(e.OriginalSource) || Widgets?.IsMouseOver == true) return;
         e.Handled = true;
         var button = links.Keys.FirstOrDefault(b => b.IsMouseOver);
         var p = e.GetPosition(Board);
@@ -259,25 +245,45 @@ internal partial class ThisPcIcon : Window
             {
                 Add("Open file location", () => dock.Browse(Path.GetDirectoryName(item.Path) ?? ""));
                 Add("Copy", () => Clipboard.SetFileDropList(new System.Collections.Specialized.StringCollection { item.Path }));
+                if (Directory.Exists(item.Path)) Add("Show as folder portal", () => AddPortal(item.Path, null));
                 if (Directory.Exists(item.Path))
                     Add("Paste into folder", () => CopyTo(button, Clipboard.GetFileDropList().Cast<string>().ToArray()));
                 Add("Copy path", () => Clipboard.SetText(item.Path));
-                Add("Rename shortcut", () =>
-                {
-                    var name = Microsoft.VisualBasic.Interaction.InputBox("Shortcut name", "Rename shortcut", item.Label).Trim();
-                    if (name.Length == 0) return;
-                    links[button] = item with { Label = name };
-                    ((TextBlock)((StackPanel)button.Content).Children[1]).Text = name;
-                    AutomationProperties.SetName(button, name);
-                    Save();
-                });
-                Add("Remove shortcut", () => { links.Remove(button); Board.Children.Remove(button); Save(); });
+                Add("Rename shortcut", () => RenameShortcut(button));
+                Add("Remove shortcut", () => RemoveShortcuts([button]));
             }
             else Add("Reset position", () => { Position(button, new(10, 10)); Save(); });
             menu.Items.Add(new Separator());
         }
+        var selected = selection.Where(b => b != OpenDrives && b.Tag == null).ToArray();
+        if (selected.Length > 1 && (button == null || selection.Contains(button)))
+        {
+            Add($"Copy {selected.Length} items", () =>
+            {
+                var list = new System.Collections.Specialized.StringCollection();
+                list.AddRange(selected.Select(b => links[b].Path).ToArray());
+                Clipboard.SetFileDropList(list);
+            });
+            Add($"Remove {selected.Length} shortcuts", () => RemoveShortcuts(selected));
+        }
+        if (removed.Count > 0) Add("Undo shortcut removal", UndoRemoval);
+        Add(snap ? "✓  Snap to grid" : "Snap to grid", ToggleGrid);
+        if (button == null)
+        {
+            Add("Browse shortcuts…", () => ChooseShortcut("Desktop shortcuts", links.Keys));
+            Add(Widgets == null ? "Pin resource widgets" : "Remove resource widgets", () => ToggleWidgets(p));
+            Add("Stack shortcuts by type", () => StackBy("type"));
+            Add("Stack shortcuts by date", () => StackBy("date"));
+            if (stackMode != "") Add("Show individual shortcuts", () => StackBy(""));
+        }
         Add("Paste shortcut", () => { foreach (var path in Clipboard.GetFileDropList().OfType<string>()) Pin(path, p); });
+        Add("Transfer centre", dock.ShowTransfers);
         Add("Desktop files", () => dock.Browse(null));
+        Add("Add folder portal…", () =>
+        {
+            var picker = new OpenFolderDialog();
+            if (picker.ShowDialog() == true) AddPortal(picker.FolderName, null, p);
+        });
         Add("Add file shortcut…", () =>
         {
             var picker = new OpenFileDialog { Multiselect = true };
@@ -312,12 +318,12 @@ internal partial class ThisPcIcon : Window
     void DragOverBoard(object sender, DragEventArgs e)
     {
         e.Effects = Pins.Effect(e.Data, e.AllowedEffects);
-        if (TargetAt(e.GetPosition(Board)) != null && e.Effects != DragDropEffects.None)
+        if (TargetAt(e.GetPosition(Board)) != null && (e.Effects != DragDropEffects.None || FileView.HasSelection(e.Data)))
             e.Effects = e.AllowedEffects & DragDropEffects.Copy;
         e.Handled = true;
     }
     Button? TargetAt(Point point, Button? except = null) => links.Keys.FirstOrDefault(b =>
-        b != except && b != OpenDrives && new Rect(Canvas.GetLeft(b), Canvas.GetTop(b), b.Width, b.Height).Contains(point) &&
+        b.Visibility == Visibility.Visible && b != except && b != OpenDrives && new Rect(Canvas.GetLeft(b), Canvas.GetTop(b), b.Width, b.Height).Contains(point) &&
         (b.Tag is Peer || Directory.Exists(links[b].Path)));
 
     void CopyTo(Button target, string[] paths)
@@ -330,8 +336,19 @@ internal partial class ThisPcIcon : Window
     void Dropped(object sender, DragEventArgs e)
     {
         DragOverBoard(sender, e);
-        if (e.Effects == DragDropEffects.None || e.Data.GetData(DataFormats.FileDrop) is not string[] paths) return;
+        if (e.Effects == DragDropEffects.None) return;
         var p = e.GetPosition(Board);
+        if (e.Data.GetData(DataFormats.FileDrop) is not string[] paths)
+        {
+            Run(() =>
+            {
+                var id = FileView.SelectionId(e.Data);
+                if (id == Guid.Empty || TargetAt(p) is not Button button) return;
+                var peer = button.Tag as Peer;
+                dock.DropRemote(id, peer, peer == null ? links[button].Path : null);
+            });
+            return;
+        }
         if (TargetAt(p) is Button target) CopyTo(target, paths);
         else Run(() => { foreach (var path in paths) Pin(path, p); });
     }

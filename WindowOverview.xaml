@@ -1,0 +1,28 @@
+<Window x:Class="ResDock.WindowOverview" x:ClassModifier="internal"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="ResDock · Window overview" WindowStyle="None" Background="{DynamicResource DockPopup}" Foreground="{DynamicResource DockText}"
+ Width="1010" Height="630" ShowInTaskbar="False" Topmost="True" FontFamily="Segoe UI Variable Text" PreviewKeyDown="Keys">
+ <Window.Resources>
+  <ResourceDictionary><ResourceDictionary.MergedDictionaries><ResourceDictionary Source="FileStyles.xaml"/></ResourceDictionary.MergedDictionaries></ResourceDictionary>
+ </Window.Resources>
+ <Border BorderBrush="{DynamicResource DockRim}" BorderThickness="1" Padding="14">
+  <DockPanel>
+   <DockPanel DockPanel.Dock="Top" x:Name="Header" Margin="8,4,8,16">
+    <Button DockPanel.Dock="Right" Uid="&#xE711;" Click="Dismiss" AutomationProperties.Name="Close overview"/>
+    <Button DockPanel.Dock="Right" Uid="&#xE8A7;" Content="Layouts" Click="Layouts"/>
+    <Button DockPanel.Dock="Right" Uid="&#xE80A;" Content="Tile all" Click="TileAll" ToolTip="Arrange the visible results on this display"/>
+    <TextBlock FontWeight="SemiBold" FontSize="22" Text="Windows" Margin="0,0,20,0"/>
+    <Border Background="{DynamicResource DockTrack}" Padding="12,5" CornerRadius="7" Margin="0,0,14,0">
+     <Grid>
+      <TextBlock x:Name="Hint" Text="Filter by title or application" Foreground="{DynamicResource DockMuted}" VerticalAlignment="Center"/>
+      <TextBox x:Name="Filter" BorderThickness="0" Foreground="{DynamicResource DockText}" Background="Transparent" CaretBrush="{DynamicResource DockText}" TextChanged="Search" VerticalContentAlignment="Center" AutomationProperties.Name="Filter windows"/>
+     </Grid>
+    </Border>
+   </DockPanel>
+   <TextBlock DockPanel.Dock="Bottom" Margin="9,10,8,0" Foreground="{DynamicResource DockMuted}" x:Name="Foot" Text="Enter  Activate      ·      Arrows  Select      ·      Right-click  Snap or move      ·      Esc  Close"/>
+   <ScrollViewer x:Name="Viewport" VerticalScrollBarVisibility="Auto" ScrollChanged="Scrolled">
+    <WrapPanel x:Name="Cards"/>
+   </ScrollViewer>
+  </DockPanel>
+ </Border>
+</Window>

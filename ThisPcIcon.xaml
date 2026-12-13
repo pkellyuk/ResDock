@@ -1,5 +1,5 @@
 <Window x:Class="ResDock.ThisPcIcon" x:ClassModifier="internal"
- xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:local="clr-namespace:ResDock" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  Title="This PC" Width="86" Height="88" WindowStyle="None" ResizeMode="NoResize"
  AllowsTransparency="True" Background="#01000000" ShowActivated="False" ShowInTaskbar="False"
  WindowStartupLocation="Manual" UseLayoutRounding="True">
@@ -18,6 +18,10 @@
      <Trigger Property="IsMouseOver" Value="True">
       <Setter TargetName="Tile" Property="Background" Value="#422B78BF"/>
       <Setter TargetName="Tile" Property="BorderBrush" Value="#77FFFFFF"/>
+     </Trigger>
+     <Trigger Property="local:ThisPcIcon.Chosen" Value="True">
+      <Setter TargetName="Tile" Property="Background" Value="#664593DB"/>
+      <Setter TargetName="Tile" Property="BorderBrush" Value="#BB90D9FF"/>
      </Trigger>
      <Trigger Property="IsPressed" Value="True"><Setter TargetName="Tile" Property="Background" Value="#773272B8"/></Trigger>
     </ControlTemplate.Triggers>

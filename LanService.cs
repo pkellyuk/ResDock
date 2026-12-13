@@ -24,12 +24,33 @@ internal sealed class LanService : IDisposable
     readonly UdpClient? discovery;
     readonly X509Certificate2 identity;
     readonly string trustFile;
+    readonly string? fixtureFolder;
     readonly ConcurrentDictionary<string, Peer> nearby = new();
     readonly ConcurrentDictionary<string, Peer> paired = new();
+    readonly ConcurrentDictionary<string, CancellationTokenSource> peerLifetimes = new();
+    CancellationToken TrustLifetime(string id)
+    {
+        var lifetime = peerLifetimes.GetOrAdd(id, _ => new());
+        if (!paired.ContainsKey(id)) throw new IOException("This device is no longer paired.");
+        return lifetime.Token;
+    }
     readonly SemaphoreSlim capacity = new(16);
     readonly FileHost host = new();
+    internal Connections Connections { get; }
     internal Peer Self { get; }
-    internal IEnumerable<Peer> Paired => paired.Values.Select(p => nearby.TryGetValue(p.Id, out var current) ? p with { Address = current.Address, Seen = current.Seen } : p);
+    internal IEnumerable<Peer> Paired
+    {
+        get
+        {
+            foreach (var group in paired.Values.GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase))
+            foreach (var entry in group)
+            {
+                var peer = group.Count() > 1 ? entry with { Name = $"{entry.Name} · {entry.ShortId[..8]}" } : entry;
+                yield return nearby.TryGetValue(peer.Id, out var current)
+                    ? peer with { Address = current.Address, Seen = current.Seen } : peer;
+            }
+        }
+    }
     internal IEnumerable<Peer> Visible => nearby.Values.Where(p => DateTime.UtcNow - p.Seen < TimeSpan.FromSeconds(18) && !Trusted(p));
     internal bool Trusted(Peer p) => paired.ContainsKey(p.Id);
     internal string Match(Peer p) => Convert.ToHexString(SHA256.HashData(
@@ -39,6 +60,8 @@ internal sealed class LanService : IDisposable
     {
         var root = testRoot ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ResDock");
         Directory.CreateDirectory(root);
+        Connections = new Connections(root);
+        Connections.Load();
         trustFile = Path.Combine(root, "paired.json");
         if (File.Exists(trustFile))
             foreach (var p in JsonSerializer.Deserialize<Peer[]>(File.ReadAllBytes(trustFile)) ?? [])
@@ -57,6 +80,7 @@ internal sealed class LanService : IDisposable
         identity = X509CertificateLoader.LoadPkcs12(pfx, null, X509KeyStorageFlags.UserKeySet);
         CryptographicOperations.ZeroMemory(pfx);
         bool test = testRoot != null && !advertise;
+        if (test) fixtureFolder = root;
         listener = new TcpListener(test ? IPAddress.Loopback : IPAddress.Any, test ? 0 : Port);
         try
         {
@@ -77,11 +101,22 @@ internal sealed class LanService : IDisposable
     internal void Pair(Peer peer, bool allow)
     {
         var next = paired.Values.Where(p => p.Id != peer.Id).ToList();
-        if (allow) next.Add(peer);
+        if (allow)
+        {
+            // Pairing afresh never re-enables a previous clipboard policy.
+            if (!Trusted(peer) && Connections.Options(peer.Id) != new ConnectionOptions()) Connections.Forget(peer.Id);
+            next.Add(peer);
+        }
         File.WriteAllBytes(trustFile + ".tmp", JsonSerializer.SerializeToUtf8Bytes(next));
         File.Move(trustFile + ".tmp", trustFile, true);
         if (allow) paired[peer.Id] = peer;
-        else paired.TryRemove(peer.Id, out _);
+        else
+        {
+            paired.TryRemove(peer.Id, out _);
+            if (peerLifetimes.TryRemove(peer.Id, out var lifetime)) lifetime.Cancel();
+            host.Revoke(peer.Id);
+            Connections.Forget(peer.Id);
+        }
     }
 
     static IEnumerable<(uint Net, uint Mask)> Networks()
@@ -177,22 +212,34 @@ internal sealed class LanService : IDisposable
             ServerCertificate = identity, ClientCertificateRequired = true, AllowTlsResume = false
         }, ct);
         if (!tls.IsMutuallyAuthenticated || id == null || !paired.ContainsKey(id)) return;
+        using var revoke = TrustLifetime(id).Register(timeout.Cancel);
         var request = await Read<FileRequest>(tls, ct, 32768);
         FileReply reply;
         byte[]? output;
         try
         {
             if (!paired.ContainsKey(id)) return;
-            (reply, output) = await host.Execute(id, request, tls, ct);
+            if (fixtureFolder != null && request is { Op: "search", Path: "" })
+                request = request with { Path = fixtureFolder };
+            if (request.Op is "clipboard" or "handoff")
+            {
+                reply = Connections.Receive(id, request);
+                output = null;
+            }
+            else (reply, output) = await host.Execute(id, request, tls, ct);
         }
         catch (Exception ex) { reply = new(Error: ex.Message); output = null; }
-        await Write(tls, reply, ct);
+        if (request.Pages && request.Op is "list" or "contents")
+        {
+            foreach (var frame in reply.Frames()) await Write(tls, frame, ct);
+        }
+        else await Write(tls, reply, ct);
         if (output != null) await tls.WriteAsync(output, ct);
     }
 
     internal async Task<FileReply> Call(Peer peer, FileRequest request, byte[]? data, CancellationToken token)
     {
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop.Token, token);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop.Token, token, TrustLifetime(peer.Id));
         timeout.CancelAfter(TimeSpan.FromSeconds(90));
         var ct = timeout.Token;
         if (!Trusted(peer)) throw new IOException("This device is no longer paired.");
@@ -208,9 +255,13 @@ internal sealed class LanService : IDisposable
             LocalCertificateSelectionCallback = (_, _, _, _, _) => identity, AllowTlsResume = false
         }, ct);
         if (!tls.IsMutuallyAuthenticated) throw new IOException("Complete pairing on both PCs.");
+        if (request.Op is "list" or "contents") request = request with { Pages = true };
         await Write(tls, request, ct);
         if (data != null) await tls.WriteAsync(data, ct);
-        var result = await Read<FileReply>(tls, ct, 16 * 1024 * 1024);
+        Task<FileReply> ReadFrame() => Read<FileReply>(tls, ct, 16 * 1024 * 1024);
+        var result = await ReadFrame();
+        if (result.More && !request.Pages) throw new IOException("Unexpected multi-page reply.");
+        if (result.More) result = await result.Assemble(ReadFrame, ct);
         if (result.Error != null) throw new IOException(result.Error);
         if (request.Op == "read")
         {
@@ -220,13 +271,13 @@ internal sealed class LanService : IDisposable
         return result;
     }
 
-    static async Task Write<T>(Stream s, T value, CancellationToken ct)
+    internal static async Task Write<T>(Stream s, T value, CancellationToken ct)
     {
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(value);
         await s.WriteAsync(BitConverter.GetBytes(bytes.Length), ct);
         await s.WriteAsync(bytes, ct);
     }
-    static async Task<T> Read<T>(Stream s, CancellationToken ct, int max) where T : class
+    internal static async Task<T> Read<T>(Stream s, CancellationToken ct, int max) where T : class
     {
         byte[] header = new byte[4];
         await s.ReadExactlyAsync(header, ct);

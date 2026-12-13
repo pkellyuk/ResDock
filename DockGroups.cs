@@ -82,6 +82,7 @@ public partial class DockWindow
 
     void CheckGroupHover()
     {
+        if (pinCandidate != null) return;
         if (!options.HoverGroups && previewGroup == null && hoverCandidate == null) return;
         Tile? hit = Apps.IsMouseOver && Opacity > 0 && dragging == null &&
             Mouse.LeftButton == MouseButtonState.Released && Mouse.RightButton == MouseButtonState.Released
@@ -147,6 +148,7 @@ public partial class DockWindow
             previewOwner = owner;
             leftAt = null;
         }
+        EnableGroupDrop(menu, owner);
         var grid = menu.Icons;
         foreach (var member in owner.Members)
         {

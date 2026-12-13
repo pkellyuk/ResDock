@@ -1,0 +1,41 @@
+<Window x:Class="ResDock.FileCommands" x:ClassModifier="internal"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="Files · Commands" Width="590" Height="394" WindowStartupLocation="CenterOwner" WindowStyle="None"
+ ResizeMode="NoResize" ShowInTaskbar="False" AllowsTransparency="True" Background="Transparent"
+ FontFamily="Segoe UI Variable Text" FontSize="14" Foreground="{DynamicResource DockText}" PreviewKeyDown="Keys">
+ <Border CornerRadius="15" BorderBrush="{DynamicResource DockRim}" BorderThickness="1" Padding="18,14" Background="{DynamicResource DockPopup}">
+  <DockPanel>
+   <TextBlock DockPanel.Dock="Top" x:Name="Scope" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource DockAccent}"/>
+   <Border DockPanel.Dock="Top" Background="{DynamicResource DockTrack}" CornerRadius="8" Margin="0,12" Padding="12,9">
+    <Grid>
+     <TextBlock x:Name="Hint" Text="Find a command" Foreground="{DynamicResource DockMuted}"/>
+     <TextBox x:Name="Query" Background="Transparent" Foreground="{DynamicResource DockText}" CaretBrush="{DynamicResource DockText}"
+       BorderThickness="0" AutomationProperties.Name="Find a command" TextChanged="Filter"/>
+    </Grid>
+   </Border>
+   <TextBlock DockPanel.Dock="Bottom" Foreground="{DynamicResource DockMuted}" FontSize="12" Margin="0,12,0,0"
+     Text="↑ ↓   Select       Enter   Run command       Esc   Cancel"/>
+   <ListBox x:Name="Choices" AutomationProperties.Name="Commands" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+    Background="Transparent" Foreground="{DynamicResource DockText}" BorderThickness="0" PreviewMouseLeftButtonUp="Choose">
+    <ListBox.ItemContainerStyle>
+     <Style TargetType="ListBoxItem">
+      <Setter Property="Template"><Setter.Value>
+       <ControlTemplate TargetType="ListBoxItem">
+        <Border x:Name="Line" Background="Transparent" CornerRadius="6" Padding="10,7">
+         <DockPanel>
+          <TextBlock DockPanel.Dock="Right" Text="{Binding Category}" Margin="16,0,0,0" Foreground="{DynamicResource DockMuted}"/>
+          <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
+         </DockPanel>
+        </Border>
+        <ControlTemplate.Triggers>
+         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Line" Property="Background" Value="{DynamicResource DockHover}"/></Trigger>
+         <Trigger Property="IsSelected" Value="True"><Setter TargetName="Line" Property="Background" Value="{DynamicResource DockSelected}"/></Trigger>
+        </ControlTemplate.Triggers>
+       </ControlTemplate>
+      </Setter.Value></Setter>
+     </Style>
+    </ListBox.ItemContainerStyle>
+   </ListBox>
+  </DockPanel>
+ </Border>
+</Window>

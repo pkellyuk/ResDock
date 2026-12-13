@@ -71,7 +71,12 @@ static class BehaviorTest
                 File.WriteAllText(Path.Combine(root, "settings.json"), "{\"Height\":59,\"Gap\":5,\"Dodge\":true}");
                 Check(prefs.Load() == new DockOptions(true, true, false, 5, 59), "old settings default to 20 DIP reduction");
                 var changed = new DockOptions(true, false, true, 0, 108, true, 0);
+                Maintenance.Backup(root);
                 prefs.Save(changed);
+                Check(File.ReadAllText(Path.Combine(root, "backups", "before-v1", "settings.json")) == File.ReadAllText(Path.Combine(root, "settings.json.previous")), "settings migration preserves original");
+                Maintenance.Export(Path.Combine(root, "diagnostics.zip"), root);
+                using (var zip = System.IO.Compression.ZipFile.OpenRead(Path.Combine(root, "diagnostics.zip")))
+                    Check(zip.Entries.All(entry => entry.Name == "environment.json" || entry.Name.EndsWith("-health.log")), "diagnostics exclude preferences and identities");
                 Check(prefs.Load() == changed, "all settings round trip");
                 prefs.Save(new());
                 Check(!Desktop.Obstructs(new WindowInteropHelper(dock).Handle, dock.Footprint), "self ignored");

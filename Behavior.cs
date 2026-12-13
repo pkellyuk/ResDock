@@ -8,10 +8,26 @@ using System.Windows.Threading;
 
 namespace ResDock;
 
-internal record DockOptions(bool Dodge = false, bool StayOnTop = true, bool ScreenEdge = false, int Gap = 12, int Height = 76, bool HideTaskbar = false, int StartReduction = 20, string Theme = "Blue", bool FollowAccent = false, bool SyncWindowsPins = true, bool HoverGroups = true, bool DesktopOverlay = false, bool LanSharing = false, int GlassTransparency = 22)
+internal record DockOptions(bool Dodge = false, bool StayOnTop = true, bool ScreenEdge = false, int Gap = 12, int Height = 76, bool HideTaskbar = false, int StartReduction = 20, string Theme = "Blue", bool FollowAccent = false, bool SyncWindowsPins = true, bool HoverGroups = true, bool DesktopOverlay = false, bool LanSharing = false, int GlassTransparency = 22, bool SpringFolders = true, int SpringDelay = 700, string Monitor = "", string SearchShortcut = "Ctrl+Alt+Space", bool IndexFiles = false, bool WindowPreviews = false)
 {
+    public string Accent { get; init; } = "";
+    public int Spacing { get; init; }
+    public int Zoom { get; init; }
+    public int Motion { get; init; } = 130;
+    public bool IndexContent { get; init; }
+    public bool CustomIcons { get; init; }
+    public bool HotCorner { get; init; }
+    public bool SnapEdges { get; init; }
+    public int Schema => Maintenance.Schema;
     public DockOptions Validated() => this with
     {
+        Accent = Appearance.Colour(Accent),
+        Spacing = Math.Clamp(Spacing, -4, 16),
+        Zoom = Math.Clamp(Zoom, 0, 30),
+        Motion = Math.Clamp(Motion, 0, 400),
+        Monitor = Monitor ?? "",
+        SearchShortcut = SearchShortcut is "Ctrl+Shift+Space" or "Off" ? SearchShortcut : "Ctrl+Alt+Space",
+        SpringDelay = Math.Clamp(SpringDelay, 300, 1800),
         GlassTransparency = Math.Clamp(GlassTransparency, 0, 95),
         Gap = Math.Clamp(Gap, 0, 32),
         Height = Math.Clamp(Height, 52, 108),
@@ -34,7 +50,8 @@ internal sealed class Preferences(string? path = null)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         File.WriteAllText(file + ".tmp", JsonSerializer.Serialize(options.Validated(), new JsonSerializerOptions { WriteIndented = true }));
-        File.Move(file + ".tmp", file, true);
+        if (File.Exists(file)) File.Replace(file + ".tmp", file, file + ".previous");
+        else File.Move(file + ".tmp", file);
     }
 }
 
@@ -146,13 +163,29 @@ public partial class DockWindow
 
     void RefreshTheme()
     {
+        ApplyTheme(options);
+        components?.Preview(options);
+    }
+
+    internal static void ApplyTheme(DockOptions options)
+    {
         var resources = Application.Current.Resources;
-        var palette = DockTheme.Themes[options.Theme];
-        if (options.Theme == "Blue" && options.FollowAccent)
+        var palette = SystemParameters.HighContrast ? DockTheme.Contrast() : DockTheme.Themes[options.Theme];
+        if (!SystemParameters.HighContrast && options.Theme == "Blue" && options.FollowAccent)
             palette = palette.Tinted(DockTheme.WindowsAccent());
-        int transparency = options.Theme == "Glass" ? options.GlassTransparency : 0;
-        if (Equals(resources["CurrentDockTheme"], palette) && Equals(resources["GlassTransparency"], transparency)) return;
+        int transparency = !SystemParameters.HighContrast && options.Theme == "Glass" ? options.GlassTransparency : 0;
+        string accent = SystemParameters.HighContrast ? "" : options.Accent;
+        if (Equals(resources["CurrentDockTheme"], palette) && Equals(resources["GlassTransparency"], transparency) &&
+            Equals(resources["CustomAccent"], accent)) return;
         palette.Apply(resources, transparency);
+        resources["CustomAccent"] = accent;
+        if (accent != "")
+        {
+            var color = (Color)ColorConverter.ConvertFromString(accent);
+            resources["DockAccent"] = new SolidColorBrush(color);
+            color.A = 66;
+            resources["DockSelected"] = new SolidColorBrush(color);
+        }
         resources["GlassTransparency"] = transparency;
         resources["CurrentDockTheme"] = palette;
     }
@@ -160,7 +193,9 @@ public partial class DockWindow
     internal void Configure(DockOptions value)
     {
         options = value.Validated();
+        UpdateDisplay();
         RefreshTheme();
+        foreach (var tile in tiles.Values) tile.StyleTile(options);
         dodge = new();
         Topmost = KeepDockAbove;
         Opacity = 1;
@@ -176,7 +211,9 @@ public partial class DockWindow
         double dpi = VisualTreeHelper.GetDpi(this).DpiScaleY;
         var panel = Desktop.Panel();
         double? bottom = null;
-        if (panel is Rect bounds && bounds.Left < SystemParameters.PrimaryScreenWidth * dpi && bounds.Right > 0)
+        var screen = DockScreen();
+        if (panel is Rect bounds && bounds.Left < screen.Right * dpi && bounds.Right > screen.Left * dpi &&
+            bounds.Top < screen.Bottom * dpi && bounds.Bottom > screen.Top * dpi)
         {
             bottom = bounds.Bottom / dpi;
             lastPanel = Environment.TickCount64;
@@ -192,8 +229,21 @@ public partial class DockWindow
         Position();
     }
 
+    Desktop.Display? chosen;
+    void UpdateDisplay() => chosen = string.IsNullOrEmpty(options.Monitor) ? null :
+        Desktop.Displays().FirstOrDefault(d => d.Key == options.Monitor);
+
+    Rect DockScreen()
+    {
+        if (chosen == null) return new Rect(0, 0, SystemParameters.PrimaryScreenWidth, SystemParameters.PrimaryScreenHeight);
+        var r = chosen.Screen;
+        double scale = chosen.Scale;
+        return new Rect(r.Left / scale, r.Top / scale, (r.Right - r.Left) / scale, (r.Bottom - r.Top) / scale);
+    }
+
     Rect CurrentWorkArea()
     {
+        if (chosen != null) return chosen.Bounds;
         // WPF can cache the old work area across a nonpersistent change.
         if (dockHandle != 0 && Desktop.Area(Desktop.MonitorOf(Shell.FindWindow("Shell_TrayWnd"))) is { } area)
         {
@@ -207,7 +257,7 @@ public partial class DockWindow
 
     void Position()
     {
-        var area = options.ScreenEdge ? new Rect(0, 0, SystemParameters.PrimaryScreenWidth, SystemParameters.PrimaryScreenHeight) : CurrentWorkArea();
+        var area = options.ScreenEdge ? DockScreen() : CurrentWorkArea();
         // Keep the native window and scroll viewport at their normal size.
         // Only scale the visible surface, around its bottom center.
         double anchor = area.Bottom - options.Gap;
@@ -229,18 +279,31 @@ public partial class DockWindow
         Top = anchor - ActualHeight + PanelScale.Margin.Bottom;
     }
 
+    bool fullscreen, highContrast;
     internal void CheckDodge()
     {
         if (!IsLoaded) return;
+        var foreground = Desktop.GetForegroundWindow();
+        bool cover = openMenus == 0 && openGroups == 0 && settings == null && !IsMouseCaptureWithin &&
+            foreground != 0 && Desktop.MonitorOf(foreground) == Desktop.MonitorOf(dockHandle) &&
+            Desktop.CoversScreen(foreground);
+        if (cover != fullscreen)
+        {
+            fullscreen = cover;
+            Opacity = cover || (options.Dodge && dodge.Hidden) ? 0 : 1;
+        }
+        if (cover) return;
+        CheckGestures();
         UpdatePanel();
         CheckGroupHover();
+        CheckWindowHover();
         if (!options.Dodge) return;
         var rect = Footprint;
         var pointer = Desktop.Pointer();
         var dpi = VisualTreeHelper.GetDpi(this).DpiScaleY;
-        double bottom = (options.ScreenEdge ? SystemParameters.PrimaryScreenHeight : CurrentWorkArea().Bottom) * dpi;
+        double bottom = (options.ScreenEdge ? DockScreen().Bottom : CurrentWorkArea().Bottom) * dpi;
         bool aligned = pointer.X >= rect.Left && pointer.X < rect.Right;
-        double screen = SystemParameters.PrimaryScreenHeight * dpi;
+        double screen = DockScreen().Bottom * dpi;
         bool edge = aligned && ((pointer.Y >= bottom - 6 * dpi && pointer.Y < bottom) ||
             (pointer.Y >= screen - 5 * dpi && pointer.Y < screen));
         bool near = aligned && pointer.Y >= rect.Top && pointer.Y < (dodge.Revealing ? screen : bottom);

@@ -1,0 +1,41 @@
+<Window x:Class="ResDock.SyncWindow" x:ClassModifier="internal"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="ResDock · Folder sync" Width="790" Height="625" MinHeight="510" MinWidth="670" WindowStartupLocation="CenterOwner"
+ Background="{DynamicResource DockPopup}" Foreground="{DynamicResource DockText}" FontFamily="Segoe UI Variable Text" FontSize="14">
+ <Window.Resources>
+  <ResourceDictionary>
+   <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="FileStyles.xaml"/></ResourceDictionary.MergedDictionaries>
+   <Style TargetType="TextBox"><Setter Property="Foreground" Value="{DynamicResource DockText}"/><Setter Property="CaretBrush" Value="{DynamicResource DockText}"/><Setter Property="Background" Value="{DynamicResource DockTrack}"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Padding" Value="8,6"/></Style>
+  </ResourceDictionary>
+ </Window.Resources>
+ <DockPanel Margin="22">
+  <StackPanel DockPanel.Dock="Top">
+   <TextBlock x:Name="Heading" FontSize="23" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+   <TextBlock x:Name="Identity" Foreground="{DynamicResource DockAccent}" Margin="0,4,0,14"/>
+   <StackPanel x:Name="Options">
+    <ComboBox x:Name="Saved" AutomationProperties.Name="Saved folder pairs" SelectionChanged="Choose" Margin="0,0,0,8" Padding="5"/>
+    <DockPanel Margin="0,0,0,6">
+     <Button DockPanel.Dock="Right" Content="Choose…" Uid="&#xE8B7;" Click="Local"/>
+     <TextBlock Width="108" VerticalAlignment="Center" Text="This PC"/>
+     <TextBox x:Name="Source" AutomationProperties.Name="Local folder" TextChanged="Changed"/>
+    </DockPanel>
+    <DockPanel>
+     <Button DockPanel.Dock="Right" Content="Browse" Uid="&#xE7F8;" Click="Remote"/>
+     <TextBlock Width="108" VerticalAlignment="Center" Text="Paired PC"/>
+     <TextBox x:Name="Target" AutomationProperties.Name="Folder on paired PC" TextChanged="Changed"/>
+    </DockPanel>
+    <CheckBox x:Name="Both" Margin="0,12,0,7" Content="Two-way sync · also receive new and changed files" Foreground="{DynamicResource DockText}" Click="Reset"/>
+   </StackPanel>
+   <TextBlock Text="Preview compares visible files by content. Applying saves this pair. Conflicts and deletions are left for review. Replaced files keep a .bak copy." TextWrapping="Wrap" Foreground="{DynamicResource DockMuted}"/>
+   <WrapPanel Margin="0,10">
+    <Button x:Name="PreviewButton" Content="Preview changes" Uid="&#xE721;" Click="Preview" Background="{DynamicResource DockSelected}"/>
+    <Button x:Name="ApplyButton" Content="Apply and save" Uid="&#xE73E;" Click="Apply" IsEnabled="False"/>
+    <Button x:Name="RestoreButton" Content="Restore missing" Uid="&#xE7A7;" Click="Restore" IsEnabled="{Binding IsEnabled, ElementName=ApplyButton}"/>
+    <Button x:Name="HistoryButton" Content="History" Uid="&#xE81C;" Click="History" IsEnabled="False"/>
+    <Button x:Name="StopButton" Content="Stop" Uid="&#xE711;" Click="Stop" IsEnabled="False"/>
+   </WrapPanel>
+  </StackPanel>
+  <TextBlock x:Name="Status" DockPanel.Dock="Bottom" Margin="2,12,0,0" TextWrapping="Wrap" Foreground="{DynamicResource DockAccent}"/>
+  <ListBox x:Name="Changes" Background="{DynamicResource DockTrack}" Foreground="{DynamicResource DockText}" BorderThickness="0" Padding="8"/>
+ </DockPanel>
+</Window>

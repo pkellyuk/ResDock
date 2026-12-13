@@ -18,6 +18,16 @@ internal sealed record DockTheme(string Top, string Bottom, string Rim, string T
             "#8CE7FF", "#60F8E6", "#E6BAFF", "#50FFFFFF", "#3AFFFFFF", "#417DE5FF", "#F31B2A3E", "#305A95")
     };
 
+    internal static DockTheme Contrast()
+    {
+        var paper = SystemColors.WindowColor.ToString();
+        var ink = SystemColors.WindowTextColor.ToString();
+        var edge = SystemColors.HotTrackColor.ToString();
+        var hover = SystemColors.HighlightColor;
+        hover.A = 92;
+        return new(paper, paper, ink, ink, ink, ink, edge, ink, hover.ToString(), hover.ToString(), hover.ToString(), paper, edge);
+    }
+
     internal static Color WindowsAccent()
     {
         try

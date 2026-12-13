@@ -14,7 +14,21 @@ internal static class FileViewTest
 
     [DllImport("user32")] static extern nint GetWindow(nint hwnd, uint command);
 
-    static bool BrowserAboveDesktop(FileView browser, nint overlay)
+    static byte[] TestPdf()
+    {
+        string pdf = "%PDF-1.4\n";
+        string offsets = "0000000000 65535 f \n";
+        string[] objects = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Resources << >> >>"];
+        for (int i = 0; i < objects.Length; i++)
+        {
+            offsets += $"{pdf.Length:D10} 00000 n \n";
+            pdf += $"{i+1} 0 obj\n{objects[i]}\nendobj\n";
+        }
+        return System.Text.Encoding.ASCII.GetBytes(pdf + $"xref\n0 4\n{offsets}trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n{pdf.Length}\n%%EOF\n");
+    }
+
+    static bool BrowserAboveDesktop(FileWindow browser, nint overlay)
     {
         // Another application can cover the test window. Verify their relative
         // order as well as making sure no click lands on the tested overlay.
@@ -53,6 +67,53 @@ internal static class FileViewTest
                 Desktop.SetBarVisible(before.Handle, true);
         }
     }
+    static async Task CheckLiveSearch(DirectoryInfo root, DockWindow dock, Action<bool, string> check)
+    {
+        var origin = root.CreateSubdirectory("live-origin").FullName;
+        var target = root.CreateSubdirectory("live-peer").FullName;
+        using var server = new LanService(target);
+        Peer client;
+        using (var local = new LanService(origin))
+        {
+            client = local.Self;
+            local.Pair(server.Self with { Name = "TestPC" }, true);
+            server.Pair(client, true);
+        }
+        string source = Path.Combine(target, "Live-note.txt");
+        File.WriteAllText(source, "hello");
+        using var services = new Components(dock, 0, origin);
+        int pid = 0;
+        services.Ready += (role, id) => { if (role == "transfer") pid = id; };
+        services.Apply(new DockOptions(LanSharing: true, SearchShortcut: "Off"), false);
+        for (int i = 0; i < 160 && pid == 0; i++) await Task.Delay(50);
+        check(pid > 0, "isolated search worker ready");
+        using var process = System.Diagnostics.Process.GetProcessById(pid);
+        var palette = new SearchWindow(dock, services);
+        palette.Show();
+        palette.Input.Text = "pc:TestPC Live";
+        async Task WaitFor(Func<bool> condition, string label)
+        {
+            for (int i = 0; i < 120 && !condition(); i++) await Task.Delay(50);
+            check(condition(), label);
+        }
+        await WaitFor(() => palette.Results.Items.Count == 1, "live search returns paired file");
+        File.Move(source, Path.Combine(target, "Live-renamed.txt"));
+        await Task.Delay(100);
+        palette.RefreshLive(Environment.TickCount64 + 20000);
+        await WaitFor(() => palette.Results.SelectedItem is SearchResult { Name: "Live-renamed.txt" },
+            "paired query refresh replaces renamed result");
+        await Task.Delay(100);
+        palette.RefreshLive(Environment.TickCount64 + 40000);
+        server.Pair(client, false);
+        await WaitFor(() => palette.Results.Items.Count == 0 && palette.Status.Text.Contains("unavailable"),
+            "revocation during live query clears stale results");
+        palette.Input.Text = "31+7";
+        check(palette.Results.Items.OfType<SearchResult>().Any(item => item.Name == "38"), "local calculator available after pairing loss");
+        palette.Close();
+        services.Apply(new DockOptions(SearchShortcut: "Off"), false);
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(8));
+    }
+
     internal static int Run()
     {
         var root = Directory.CreateTempSubdirectory("ResDock-files-test-");
@@ -66,6 +127,7 @@ internal static class FileViewTest
         var app = new Application();
         var prefs = new Preferences(Path.Combine(root.FullName, "settings.json"));
         var dock = new DockWindow(new Pins(Path.Combine(root.FullName, "pins.txt")), prefs);
+        using var session = new FileSession("test", null);
         dock.ContentRendered += async (_, _) =>
         {
             try
@@ -85,38 +147,110 @@ internal static class FileViewTest
                 dir.CreateSubdirectory("Music");
                 dir.CreateSubdirectory("Pictures");
                 File.WriteAllText(Path.Combine(dir.FullName, "Notes.txt"), "sample");
+                using (var index = new SearchIndex([dir.FullName]))
+                {
+                    index.Enable(true, true);
+                    Check((await index.Find("notes", default)).Length == 1, "index reads initial folder");
+                    int oldRevision = index.Revision;
+                    string original = Path.Combine(dir.FullName, "Notes.txt"), renamed = Path.Combine(dir.FullName, "Renamed.txt");
+                    File.Move(original, renamed);
+                    for (int i = 0; i < 60 && oldRevision == index.Revision; i++) await Task.Delay(50);
+                    Check((await index.Find("notes", default)).Length == 0 &&
+                        (await index.Find("renamed", default)).Single().FullPath == renamed &&
+                        index.IncrementalRefreshes > 0, "watcher updates renamed files without rescanning all roots");
+                    File.Move(renamed, original);
+                }
+                var page = await Task.Run(() => QuickLook.FirstPage(TestPdf(), default));
+                Check(page.PixelWidth == 1500 && page.PixelHeight == 750, $"bounded first page PDF preview {page.PixelWidth}x{page.PixelHeight}");
+                var notes = FileHost.List(dir.FullName);
+                Check(new SmartSearch("content:sample").Find(notes).Length == 0 &&
+                    new SmartSearch("content:sample", content: SearchIndex.ReadText(notes, default)).Find(notes).Single().Name == "Notes.txt",
+                    "local text search only uses an opted-in index");
+                Check(SmartSearch.Search(dir.FullName, "type:txt size:>4 notes", default) is [{ Name: "Notes.txt" }] &&
+                    SmartSearch.Search(dir.FullName, "type:folder", default).Length == 2, "search type, name and size filters");
+                Check(new SmartSearch("pc:CYLON date:today").Machine == "CYLON" && SearchWindow.Calculate("(14+6)*2") == "40" &&
+                    SearchWindow.Calculate("not-a-command") == null, "peer scope and arithmetic");
+                using (var services = new Components(dock, 0))
+                {
+                    var palette = new SearchWindow(dock, services);
+                    palette.Show();
+                    palette.Input.Text = "21*2";
+                    Check(palette.Results.Items.OfType<SearchResult>().Any(item => item.Name == "42"), "universal search palette");
+                    palette.Close();
+                }
+                await CheckLiveSearch(root, dock, Check);
                 File.AppendAllText(log, $"Desktop view found: {Desktop.IconView().Handle != 0}\n");
                 string layout = Path.Combine(root.FullName, "desktop.json");
-                var panel = new ThisPcIcon(dock, layout);
+                var panel = new ThisPcIcon(session, layout);
                 panel.Position(panel.OpenDrives, new Point(175, 160));
                 panel.Pin(dir.FullName);
                 panel.Close();
-                panel = new ThisPcIcon(dock, layout);
+                panel = new ThisPcIcon(session, layout);
                 Check(System.Windows.Controls.Canvas.GetLeft(panel.OpenDrives) == 175 && panel.Board.Children.Count == 2,
                     "desktop placement and shortcut survive reload");
                 panel.Show();
+                var shortcut = panel.Board.Children.OfType<System.Windows.Controls.Button>().Single(b => b != panel.OpenDrives);
+                panel.StackBy("type");
+                Check(shortcut.Visibility == Visibility.Collapsed, "type stack hides individual shortcuts");
+                panel.StackBy("");
+                panel.RemoveShortcuts([shortcut]);
+                Check(panel.Board.Children.Count == 1 && dir.Exists, "removing shortcut preserves target");
+                panel.UndoRemoval();
+                Check(panel.Board.Children.Count == 2 && ThisPcIcon.Snap(new(111, 108)) == new Point(114, 112), "undo shortcut removal and grid alignment");
+                Check(Desktop.Displays().Any(d => d.Primary && d.Scale > 0), "primary monitor and scaling");
+                panel.ToggleWidgets(new(100, 100));
+                for (int i = 0; i < 50 && panel.Widgets!.Memory.Text == "Memory"; i++) await Task.Delay(70);
+                Check(panel.Widgets!.Memory.Text.Contains("RAM") && panel.Widgets.Ram.Value > 0, "resource widget reads memory");
+                panel.ToggleWidgets(default);
                 panel.OpenDrives.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
-                var browser = app.Windows.OfType<FileView>().Single();
+                var shell = app.Windows.OfType<FileWindow>().Single();
+                var browser = shell.Active;
                 for (int i = 0; i < 60 && browser.Items.ItemsSource == null; i++) await Task.Delay(50);
                 Check(panel.IsVisible && browser.Location.Text.Trim() == "This PC" && browser.Items.Items.Count > 0,
                     "single desktop icon opens ResDock drive list");
                 var handle = new WindowInteropHelper(panel).Handle;
+                var overview = new WindowOverview(dock, [new AppWindow(new WindowInteropHelper(shell).Handle,
+                    (uint)Environment.ProcessId, Environment.ProcessPath!, "Test window")], false);
+                overview.Show();
+                await Task.Delay(150);
+                Check(overview.Cards.Children.Count == 1, "overview renders window card");
+                overview.Filter.Text = "nonmatching";
+                Check(overview.Cards.Children.Count == 0, "filter removes thumbnail");
+                overview.Close();
+                var fitted = Desktop.Fit(new(-1920, 0, 0, 1040), 1.5, -.1, .5, .5);
+                Check(fitted.Left == -960 && fitted.Top == 0 && fitted.Right == 0, "layout clamped on negative-coordinate monitor");
+                var appearance = Appearance.From(changed) with { Accent = "not a colour", Motion = -1, Zoom = 120 };
+                Check(appearance.Apply(changed) is { Accent: "", Motion: 0, Zoom: 30, LanSharing: true }, "theme constraints preserve sharing");
+                var profile = Path.Combine(root.FullName, "fixture.resdock-theme");
+                string json = System.Text.Json.JsonSerializer.Serialize(Appearance.From(changed));
+                File.WriteAllText(profile, json);
+                var imported = Appearance.Load(profile).Apply(new DockOptions());
+                Check(!imported.LanSharing && !imported.DesktopOverlay && Appearance.From(imported) == Appearance.From(changed),
+                    "theme round trip leaves machine preferences local");
+                foreach (var invalid in new[] { "{", "{}", json[..^1] + ",\"LanSharing\":true}",
+                    System.Text.Json.JsonSerializer.Serialize(appearance), new string(' ', 16385) })
+                {
+                    File.WriteAllText(profile, invalid);
+                    try { Appearance.Load(profile); throw new Exception("Invalid theme imported"); }
+                    catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException) { }
+                }
+                Check(true, "reject malformed, incomplete, oversized and out-of-scope profiles");
                 foreach (int amount in new[] { 0, 58, 95 })
                 {
                     dock.Configure(new DockOptions(Theme: "Glass", GlassTransparency: amount));
                     await Task.Delay(100);
-                    var frame = browser.FileFrame;
+                    var frame = shell.FileFrame;
                     var render = new RenderTargetBitmap((int)frame.ActualWidth, (int)frame.ActualHeight, 96, 96, PixelFormats.Pbgra32);
                     render.Render(frame);
                     var rgba = new byte[4];
                     render.CopyPixels(new Int32Rect(render.PixelWidth - 60, render.PixelHeight - 70, 1, 1), rgba, 4, 0);
-                    Check(browser.AllowsTransparency && browser.Opacity == 1 && frame.Background == dock.Surface.Background &&
-                        rgba[3] > 0 && Math.Abs(rgba[3] - (100 - amount) * 2.55) < 15 && BrowserAboveDesktop(browser, handle),
+                    Check(shell.AllowsTransparency && shell.Opacity == 1 && frame.Background == dock.Surface.Background &&
+                        rgba[3] > 0 && Math.Abs(rgba[3] - (100 - amount) * 2.55) < 15 && BrowserAboveDesktop(shell, handle),
                         $"Files tracks {amount}% Glass with clickable background (alpha {rgba[3]})");
                 }
-                var second = new FileView(dock);
+                var second = new FileWindow(session);
                 second.Show();
-                Check(second.FileFrame.Background == browser.FileFrame.Background, "new Files window shares current Glass setting");
+                Check(second.FileFrame.Background == shell.FileFrame.Background, "new Files window shares current Glass setting");
                 second.Close();
                 foreach (var theme in new[] { "Glass", "Blue" })
                 {
@@ -124,9 +258,9 @@ internal static class FileViewTest
                     // Reproduce an attempted raise of the full-screen desktop surface.
                     SetWindowPos(handle, 0, 0, 0, 0, 0, 0x13);
                     await Task.Delay(100);
-                    Check(BrowserAboveDesktop(browser, handle), theme + " keeps Files above the desktop after a raise");
+                    Check(BrowserAboveDesktop(shell, handle), theme + " keeps Files above the desktop after a raise");
                 }
-                Check(browser.FileFrame.Background is SolidColorBrush { Color.A: 255 }, "Blue restores opaque Files background");
+                Check(shell.FileFrame.Background is SolidColorBrush { Color.A: 255 }, "Blue restores opaque Files background");
                 browser.Navigate(dir.FullName);
                 for (int i = 0; i < 60 && browser.Items.Items.Count == 0; i++) await Task.Delay(50);
                 Check(browser.Items.Items.Count == 3, browser.Status.Text);
@@ -134,19 +268,112 @@ internal static class FileViewTest
                 Check(browser.Items.Items.Count == 1, "filter files by name");
                 browser.Query.Clear();
                 var row = (FileView.Row)browser.Items.Items[0];
-                Check(browser.ContextFor(row).Items.Count >= 5, "folder context menu");
+                var menu = browser.ContextFor(row);
+                DockWindow.StyleMenu(menu, row.Name);
+                Check(menu.Items.Count >= 5 && menu.Template != null, "styled folder context menu");
                 Check(FileView.FolderTarget(FileView.CreateShortcut(row.File.FullPath, root.FullName)) == row.File.FullPath, "create and resolve Windows folder shortcut");
                 browser.Items.SelectedIndex = -1;
                 browser.UpdateLayout();
-                var view = (FrameworkElement)browser.Content;
+                var view = (FrameworkElement)shell.Content;
                 var shot = new RenderTargetBitmap((int)view.ActualWidth, (int)view.ActualHeight, 96, 96, PixelFormats.Pbgra32);
                 shot.Render(view);
                 var png = new PngBitmapEncoder();
                 png.Frames.Add(BitmapFrame.Create(shot));
                 using (var output = File.Create(Path.Combine(Path.GetTempPath(), "ResDock-files-test.png"))) png.Save(output);
+                var note = browser.Items.Items.Cast<FileView.Row>().Single(f => f.Name == "Notes.txt");
+                browser.Items.SelectedItem = note;
+                var paletteForFile = shell.Palette();
+                paletteForFile.Show();
+                paletteForFile.Query.Text = "quick selection";
+                Check(paletteForFile.Choices.Items.Count == 1 && paletteForFile.Scope.Text.Contains(dir.FullName),
+                    "command palette scopes selection to the active folder");
+                var previewCommand = (FileCommand)paletteForFile.Choices.SelectedItem;
+                paletteForFile.Close();
+                browser.Items.SelectedIndex = -1;
+                previewCommand.Run();
+                Check(!app.Windows.OfType<QuickLook>().Any(), "stale palette command cannot act on a different selection");
+                browser.Items.SelectedItem = note;
+                previewCommand.Run();
+                var quick = app.Windows.OfType<QuickLook>().Single();
+                for (int i = 0; i < 60 && quick.Document.Text == ""; i++) await Task.Delay(50);
+                Check(quick.Document.Text == "sample", "Quick Look bounded text");
+                quick.Step(1);
+                Check(quick.NameLabel.Text == "Music", "Quick Look wraps through filtered view");
+                quick.Close();
+                var album = dir.CreateSubdirectory(Path.Combine("Music", "Album"));
+                browser.Query.Text = "Music";
+                browser.EnterSpring((FileView.Row)browser.Items.Items[0], new(20, 15));
+                for (int i = 0; i < 60 && browser.Items.ItemsSource == null; i++) await Task.Delay(50);
+                browser.EnterSpring((FileView.Row)browser.Items.Items[0], new(40, 20));
+                Check(browser.Folder == album.FullName, "nested spring navigation reaches second folder");
+                browser.EndSpring(false);
+                for (int i = 0; i < 60 && browser.Items.ItemsSource == null; i++) await Task.Delay(50);
+                Check(browser.Folder == dir.FullName && browser.Query.Text == "Music" && browser.Items.Items.Count == 1 &&
+                    File.ReadAllText(note.File.FullPath) == "sample", "cancel nested spring restores filter, location and source");
+                browser.Query.Clear();
+                var split = shell.OtherPane();
+                split.Navigate(root.FullName);
+                for (int i = 0; i < 80 && split.Items.ItemsSource == null; i++) await Task.Delay(40);
+                Check(shell.SplitVisible && split.Folder == root.FullName && browser.Folder == dir.FullName && browser.Items.Items.Count == 3,
+                    "independent split folders and stale navigation discarded");
+                split.SetView("Details");
+                split.Query.Text = "Sample";
+                Check(split.Items.Items.Count == 1 && browser.Query.Text == "", "independent filters and views");
+                shell.SaveTabs();
+                Check(session.Library.Saved is { Left.Length: 1, Right.Length: 1 }, "split workspace saved");
+                split.Query.Clear();
+                shell.UpdateLayout();
+                var splitImage = new RenderTargetBitmap((int)shell.ActualWidth, (int)shell.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+                splitImage.Render(shell);
+                var splitPng = new PngBitmapEncoder();
+                splitPng.Frames.Add(BitmapFrame.Create(splitImage));
+                using (var output = File.Create(Path.Combine(Path.GetTempPath(), "ResDock-split-test.png"))) splitPng.Save(output);
+                shell.ToggleSplit();
+                Check(!shell.SplitVisible && shell.Panes.Count() == 2 && shell.Active == split, "merging panes keeps both tabs");
+                shell.NewTab(dir.FullName, null);
+                shell.RestoreTabs(session.Library.Saved!);
+                Check(shell.Panes.Count() == 5 && shell.SplitVisible, "restore workspace alongside current tabs");
+                var massive = shell.Active;
+                for (int i = 0; i < 60 && massive.Items.ItemsSource == null; i++) await Task.Delay(50);
+                massive.Present(Enumerable.Range(1, 100000).Select(i => new FileView.Row(new FileEntry($"item-{i}", false, i, 0), null)).ToArray());
+                massive.UpdateLayout();
+                Check(massive.Items.Items.Count == 100000 && massive.Items.ItemContainerGenerator.ContainerFromIndex(90000) == null, "100,000 virtualised entries");
+                var sampleInfo = FileHost.Info(note.File.FullPath);
+                var rename = FileView.PlanRename([sampleInfo], "{n}-{name}");
+                await browser.RenameSet(null, rename);
+                Check(File.Exists(rename[0].Target) && !File.Exists(sampleInfo.FullPath), "batch rename keeps extension");
+                await browser.UndoRename();
+                Check(File.ReadAllText(sampleInfo.FullPath) == "sample", "undo rename preserves file");
+                await browser.RenameSet(null, rename);
+                File.AppendAllText(rename[0].Target, " changed");
+                bool refused = false;
+                try { await browser.UndoRename(); } catch (IOException) { refused = true; }
+                Check(refused && File.Exists(rename[0].Target), "undo refuses changed file");
+                File.Move(rename[0].Target, sampleInfo.FullPath);
+                File.WriteAllText(sampleInfo.FullPath, "sample");
+                bool offline = false;
+                try { new LocationRef(dir.FullName, "missing", "Offline").Resolve(session); } catch (IOException) { offline = true; }
+                Check(offline, "missing peer cannot fall back to a local path");
+                Check(QuickLook.ReadSize(note.File with { Length = 900000 }) == QuickLook.MaxText &&
+                    QuickLook.ReadSize(note.File with { FullPath = "x.exe" }) == 0 &&
+                    QuickLook.Decode("dock.png", File.ReadAllBytes(Path.Combine(Path.GetTempPath(), "ResDock-files-test.png"))) is BitmapImage,
+                    "image decoding, text cap and executable exclusion");
+                panel.AddPortal(dir.FullName, null);
+                var portal = panel.Portals.Single();
+                for (int i = 0; i < 60 && portal.Entries.Items.Count != 3; i++) await Task.Delay(50);
+                Check(portal.Entries.Items.Count == 3, "portal lists local folder");
+                File.WriteAllText(Path.Combine(dir.FullName, "added.txt"), "change");
+                for (int i = 0; i < 70 && portal.Entries.Items.Count != 4; i++) await Task.Delay(50);
+                Check(portal.Entries.Items.Count == 4, "portal follows filesystem changes");
+                portal.Place(portal.Layout with { Width = 470, Y = 32 });
+                panel.SavePortals();
                 panel.Close();
+                var reloaded = new ThisPcIcon(session, layout);
+                Check(reloaded.Portals.Single().Layout.Width == 470, "portal layout survives restart");
+                reloaded.RemovePortal(reloaded.Portals.Single());
+                reloaded.Close();
                 using var service = new LanService(root.FullName);
-                var nearby = new NearbyWindow(dock, service);
+                var nearby = new NearbyWindow(session, service);
                 nearby.Show();
                 await Task.Delay(150);
                 Check(nearby.IsVisible && !service.Paired.Any(), "nearby window and isolated trust store");
@@ -155,8 +382,27 @@ internal static class FileViewTest
                 service.Pair(other.Self with { Name = "CYLON" }, true);
                 other.Pair(service.Self, true);
                 var dest = root.CreateSubdirectory("Receive");
-                dock.UseLocalTestService(service);
-                var computers = new ThisPcIcon(dock, layout);
+                session.UseLocalTestService(service, root.FullName);
+                var devices = new NearbyWindow(session, service);
+                devices.Show();
+                devices.Known.SelectedIndex = 0;
+                devices.AddShelf(null, [dest.FullName, dest.FullName]);
+                devices.AddShelf(other.Self, [dest.FullName]);
+                for (int i = 0; i < 60 && !devices.PeerDescription.Text.Contains("Online"); i++) await Task.Delay(50);
+                Check(devices.PeerDescription.Text.Contains("Online") && devices.Shelf.Items.Count == 2,
+                    "device storage and shelf distinguish source PCs");
+                Check(devices.ClipSharing.IsChecked == false && devices.Handoff.IsChecked == false, "device features start off");
+                var deviceImage = new RenderTargetBitmap((int)devices.ActualWidth, (int)devices.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+                deviceImage.Render(devices);
+                var devicePng = new PngBitmapEncoder();
+                devicePng.Frames.Add(BitmapFrame.Create(deviceImage));
+                using (var output = File.Create(Path.Combine(Path.GetTempPath(), "ResDock-devices-test.png"))) devicePng.Save(output);
+                var syncDialog = new SyncWindow(session, service, other.Self) { Owner = devices };
+                syncDialog.Show();
+                Check(!syncDialog.ApplyButton.IsEnabled && syncDialog.Both.IsChecked == false, "sync requires preview and starts one-way");
+                syncDialog.Close();
+                devices.Close();
+                var computers = new ThisPcIcon(session, layout);
                 computers.Show();
                 var device = computers.Board.Children.OfType<System.Windows.Controls.Button>().Single(b => b.Tag is Peer);
                 Check(device.Content as string == "CYLON" && device.ContentTemplate == computers.OpenDrives.ContentTemplate,
@@ -168,7 +414,7 @@ internal static class FileViewTest
                 device = computers.Board.Children.OfType<System.Windows.Controls.Button>().Single(b => b.Tag is Peer);
                 Check(System.Windows.Controls.Canvas.GetLeft(device) == 330, "paired icon retains its position");
                 device.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
-                var remote = app.Windows.OfType<FileView>().Single(v => v.Remote);
+                var remote = app.Windows.OfType<FileWindow>().Single(v => v.Remote).Active;
                 for (int i = 0; i < 80 && remote.Items.ItemsSource == null; i++) await Task.Delay(50);
                 Check(remote.Heading.Text == "CYLON" && remote.Items.Items.Count > 0, "paired desktop icon opens remote drives");
                 remote.Navigate(dest.FullName, other.Self);
@@ -181,26 +427,34 @@ internal static class FileViewTest
                 Check(File.ReadAllText(target) == "sample", "browser file drop through paired connection");
                 for (int i = 0; i < 60 && remote.Items.Items.Count == 0; i++) await Task.Delay(50);
                 Check(remote.Items.Items.Count == 1, "browser shows copied item");
+                remote.PreviewItem((FileView.Row)remote.Items.Items[0]);
+                var preview = app.Windows.OfType<QuickLook>().Single();
+                for (int i = 0; i < 60 && preview.Document.Text == ""; i++) await Task.Delay(50);
+                Check(preview.Document.Text == "sample", "paired preview over TLS");
+                preview.Close();
+                computers.AddPortal(dest.FullName, other.Self);
+                var pairedPortal = computers.Portals.Single();
+                for (int i = 0; i < 60 && pairedPortal.Entries.Items.Count == 0; i++) await Task.Delay(50);
+                Check(pairedPortal.Entries.Items.Count == 1, "paired portal lists by identity");
+                Check(remote.DropDescription(null) is { } hint && hint.Contains("CYLON") && hint.Contains(dest.FullName),
+                    "drag feedback includes destination PC and folder");
                 service.Pair(other.Self, false);
+                remote.UpdatePlaces();
+                Check(remote.Device?.Id == other.Self.Id && remote.Folder == dest.FullName && remote.Items.Items.Count == 0 &&
+                    remote.DropDescription(null) == null, "unpair clears results and never redirects a drop to this PC");
+                pairedPortal.Refresh();
+                Check(pairedPortal.Entries.Items.Count == 0, "unpair clears remote portal");
+                computers.RemovePortal(pairedPortal);
                 computers.UpdateDevices();
                 Check(computers.Board.Children.Count == 2, "unpair removes device icon");
                 computers.Close();
-                browser.Close();
+                shell.Close();
+                session.Dispose();
                 dock.Close();
             }
             catch (Exception e) { File.AppendAllText(log, e.ToString()); app.Shutdown(21); }
         };
         try { return app.Run(dock); }
         finally { root.Delete(true); }
-    }
-}
-
-
-public partial class DockWindow
-{
-    internal void UseLocalTestService(LanService service)
-    {
-        if (windowsPins != null || service.Self.Address != "127.0.0.1") throw new InvalidOperationException();
-        sharing = service;
     }
 }

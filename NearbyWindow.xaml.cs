@@ -7,20 +7,21 @@ namespace ResDock;
 
 internal partial class NearbyWindow : Window
 {
-    readonly DockWindow dock;
+    readonly FileSession dock;
     readonly LanService service;
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(2) };
     string[] pending = [];
-    internal NearbyWindow(DockWindow dock, LanService service)
+    internal NearbyWindow(FileSession dock, LanService service)
     {
         InitializeComponent();
         this.dock = dock;
         this.service = service;
         Identity.Text = $"This PC   ·   {service.Self.Name}   ·   {service.Self.ShortId}";
         Refresh();
+        Known.SelectionChanged += (_, _) => { if (!refreshing) UpdatePeer(); };
         timer.Tick += (_, _) => Refresh();
         timer.Start();
-        Closed += (_, _) => timer.Stop();
+        Closed += (_, _) => { timer.Stop(); lookup?.Cancel(); };
     }
     void Refresh()
     {
@@ -31,8 +32,11 @@ internal partial class NearbyWindow : Window
             list.ItemsSource = items;
             list.SelectedItem = items.FirstOrDefault(p => p.Id == before?.Id);
         }
+        refreshing = true;
         Fill(Found, service.Visible);
         Fill(Known, service.Paired);
+        refreshing = false;
+        UpdatePeer();
     }
     void Pair(object sender, RoutedEventArgs e)
     {

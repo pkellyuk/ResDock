@@ -1,0 +1,39 @@
+<Window x:Class="ResDock.FileWindow" x:ClassModifier="internal"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="ResDock · Files" Icon="Assets/ResDock.ico" Width="1120" Height="710" MinWidth="700" MinHeight="440"
+ WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+ Foreground="{DynamicResource DockText}" FontFamily="Segoe UI Variable Text" FontSize="13" WindowStartupLocation="CenterScreen"
+ PreviewKeyDown="WindowKeys">
+ <WindowChrome.WindowChrome>
+  <WindowChrome CaptionHeight="36" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
+ </WindowChrome.WindowChrome>
+ <Window.Resources><ResourceDictionary Source="FileStyles.xaml"/></Window.Resources>
+ <Border x:Name="FileFrame" Background="{DynamicResource FileSurface}" BorderBrush="{DynamicResource DockRim}" BorderThickness="1" CornerRadius="12">
+ <DockPanel>
+  <DockPanel DockPanel.Dock="Top" Height="36" Margin="6,1,4,0">
+   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+    <Button Style="{StaticResource CaptionButton}" Content="&#xE921;" AutomationProperties.Name="Minimize" Click="MinimizeFiles"/>
+    <Button Style="{StaticResource CaptionButton}" x:Name="MaximizeButton" Content="&#xE922;" AutomationProperties.Name="Maximize" Click="MaximizeFiles"/>
+    <Button Style="{StaticResource CaptionButton}" Content="&#xE8BB;" Tag="Close" AutomationProperties.Name="Close" Click="CloseFiles"/>
+   </StackPanel>
+   <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" WindowChrome.IsHitTestVisibleInChrome="True">
+    <Button Uid="&#xE756;" Content="Commands" Click="Commands" ToolTip="Search file commands (Ctrl+K)" Padding="9,4"/>
+    <Button Uid="&#xE76F;" Content="Workspace" Click="WorkspaceMenu" ToolTip="Saved tabs and bookmarks" Padding="9,4"/>
+    <Button Uid="&#xE89F;" Content="Split" Click="Split" ToolTip="Split view (F3)" Padding="9,4"/>
+   </StackPanel>
+   <TextBlock Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}" VerticalAlignment="Center" Margin="10,0" FontSize="12" Foreground="{DynamicResource DockMuted}"/>
+  </DockPanel>
+  <Border x:Name="Unavailable" DockPanel.Dock="Top" Visibility="Collapsed" Background="{DynamicResource DockTrack}" Margin="10,2" Padding="10,4" CornerRadius="7">
+   <DockPanel>
+    <Button DockPanel.Dock="Right" Uid="&#xE711;" AutomationProperties.Name="Dismiss unavailable locations" Click="DismissUnavailable"/>
+    <Button DockPanel.Dock="Right" Uid="&#xE72C;" Content="Retry" Click="RetryUnavailable"/>
+    <TextBlock x:Name="UnavailableText" VerticalAlignment="Center" Foreground="{DynamicResource DockText}" TextTrimming="CharacterEllipsis"/>
+   </DockPanel>
+  </Border>
+  <Grid x:Name="Groups" Margin="1,3,1,6">
+   <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition x:Name="RightWidth" Width="0"/></Grid.ColumnDefinitions>
+   <GridSplitter Grid.Column="1" x:Name="Divider" Background="{DynamicResource DockTrack}" Width="5" HorizontalAlignment="Center" Visibility="Collapsed"/>
+  </Grid>
+ </DockPanel>
+ </Border>
+</Window>
