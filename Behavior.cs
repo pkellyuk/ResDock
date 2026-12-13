@@ -8,7 +8,7 @@ using System.Windows.Threading;
 
 namespace ResDock;
 
-internal record DockOptions(bool Dodge = false, bool StayOnTop = true, bool ScreenEdge = false, int Gap = 12, int Height = 76, bool HideTaskbar = false, int StartReduction = 20, string Theme = "Blue", bool FollowAccent = false)
+internal record DockOptions(bool Dodge = false, bool StayOnTop = true, bool ScreenEdge = false, int Gap = 12, int Height = 76, bool HideTaskbar = false, int StartReduction = 20, string Theme = "Blue", bool FollowAccent = false, bool SyncWindowsPins = true)
 {
     public DockOptions Validated() => this with
     {
@@ -265,6 +265,7 @@ public partial class DockWindow
         try { preferences.Save(value); }
         catch { SetSuppression(previous); throw; }
         Configure(value);
+        SetPinSync(value.SyncWindowsPins);
     }
 
     internal void ShowSettings()
@@ -285,8 +286,21 @@ public partial class DockWindow
 
     internal void ShowMenu(ContextMenu menu)
     {
+        menu.StaysOpen = false;
+        void Opened(object sender, RoutedEventArgs args)
+        {
+            menu.Opened -= Opened;
+            MenuSession.Attach(menu);
+        }
+        void End(object sender, RoutedEventArgs args)
+        {
+            menu.Opened -= Opened;
+            menu.Closed -= End;
+            openMenus--;
+        }
+        menu.Opened += Opened;
+        menu.Closed += End;
         openMenus++;
-        menu.Closed += (_, _) => openMenus--;
         menu.IsOpen = true;
     }
 }

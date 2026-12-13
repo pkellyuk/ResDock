@@ -16,6 +16,7 @@ static class Program
             try { return TaskbarGuard.Watch(pid, key); } catch { return 9; }
         }
         if (args is ["--pin-probe", var id] && Guid.TryParse(id, out var probe)) return DropTest.Signal(probe);
+        if (args is ["--pin-test"]) return PinTest.Run();
         if (args is ["--app-test"]) return AppTest.Run();
         if (args is ["--area-test"]) return BehaviorTest.WorkArea();
         if (args is ["--behavior-test"]) return BehaviorTest.Run();

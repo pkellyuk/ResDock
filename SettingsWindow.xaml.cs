@@ -27,6 +27,7 @@ public partial class SettingsWindow : Window
         ThemePicker.SelectedItem = v.Theme;
         FollowAccent.IsChecked = v.FollowAccent;
         Stay.IsChecked = v.StayOnTop;
+        SyncPins.IsChecked = v.SyncWindowsPins;
         Dodge.IsChecked = v.Dodge;
         Suppress.IsChecked = v.HideTaskbar;
         Anchor.SelectedIndex = v.ScreenEdge ? 1 : 0;
@@ -36,7 +37,7 @@ public partial class SettingsWindow : Window
         Preview();
     }
     DockOptions Values => new(Dodge.IsChecked == true, Stay.IsChecked == true, Anchor.SelectedIndex == 1,
-        (int)Gap.Value, (int)SizeSlider.Value, Suppress.IsChecked == true, (int)Reduction.Value, ThemePicker.SelectedItem as string ?? "Blue", FollowAccent.IsChecked == true);
+        (int)Gap.Value, (int)SizeSlider.Value, Suppress.IsChecked == true, (int)Reduction.Value, ThemePicker.SelectedItem as string ?? "Blue", FollowAccent.IsChecked == true, SyncPins.IsChecked == true);
     void Preview()
     {
         FollowAccent.IsEnabled = Values.Theme == "Blue";

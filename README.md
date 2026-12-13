@@ -1,5 +1,9 @@
 # ResDock · Windows 11 milestone 1
 
+Download [Setup.exe](https://github.com/pkellyuk/ResDock/releases/latest/download/Setup.exe) for Windows 11 x64. Exit any running copy of ResDock before installing. Setup includes the .NET runtime, installs for the current user and adds desktop and Start menu shortcuts. If a ResDock desktop shortcut already exists on first install, look for **ResDock (Installed)**. Remove the app through Windows Settings → Apps → Installed apps.
+
+## Run from source
+
 Double-click **Run-ResDock.cmd** or open **bin\Release\net10.0-windows\ResDock.exe**. Use **⋮ → Exit ResDock** to quit. The launcher builds the Release executable if absent. Rebuild after source edits. Requires a 64-bit Windows 11 desktop with Explorer and the .NET 10 Desktop Runtime. Building requires the .NET 10 SDK. No third-party packages.
 
 Explorer still owns the shell, tray and taskbar. ResDock sits above the primary taskbar and overlays application content. It changes no shell, startup, auto-hide, registry or taskbar settings. Pin edits are saved in %LOCALAPPDATA%\ResDock\pins.txt. Remove that file with ResDock closed to restore the initial Explorer and Edge pins where installed.
@@ -10,6 +14,7 @@ Use **⋮ → Dock settings…** or run the launcher again to open settings even
 
 | Setting | Behavior |
 | --- | --- |
+| Sync Windows taskbar pins | On by default. Save to apply. Turn off to remove the Windows layer while keeping manual pins and running apps. |
 | Theme | Blue (original), Dark, Light or Glass. The dock previews each selection immediately. With Blue selected, enable **Use Windows accent color with Blue** to tint the surface, Start symbol, badge and selection using the current Windows accent. This is off by default and updates on the next sampling cycle. Glass uses translucent tinted layers and a highlight, with no backdrop capture or live blur. |
 | Start height reduction | Subtract 0–68 device-independent pixels from the usual height while Start or Search is open. Defaults to 20, with a minimum resulting height of 40. Choose zero to disable shrinking. |
 | Dodge windows | Off by default. Checks the usual dock rectangle against visible window frames, including maximized windows. It ignores ResDock, desktop surfaces, taskbars, minimized and DWM-cloaked windows, and some non-activating overlays. It reserves no space. Brief overlaps and transitions are filtered. |
@@ -29,6 +34,16 @@ The helper checks each monitor after hiding its bar. When the work area ends exa
 
 Prefer **⋮ → Exit ResDock**. Ending both processes together, killing the helper or a stalled Explorer can prevent automatic restoration. If necessary, exit ResDock, restart Windows Explorer in Task Manager and reset settings.json with ResDock closed before relaunching. No Explorer configuration is written. Explorer restart detection, multiple monitors, Windows auto-hide, other virtual desktops and physical drag-to-reveal need further testing.
 
+## Windows taskbar pins
+
+ResDock reads Explorer's taskbar list at startup and checks for changes roughly every 1.5 seconds, including while the taskbar is hidden. **Pin to taskbar** from Start, Explorer or another app works once Explorer records the change. Open menus defer updates. ResDock never edits Windows pins.
+
+Manual pins come first. Additional Windows pins follow Explorer's order until you use **Move left** or **Move right**. New imports then append. Matching paths, shortcut targets and packaged app identities are merged where possible. Shortcuts launch through the original link to retain arguments. Different profiles or arguments can produce separate entries.
+
+**Hide Windows pin in ResDock** hides an import locally. ResDock remembers order and exclusions in %LOCALAPPDATA%\ResDock\windows-pins.json. A Windows unpin removes only the import. A later re-pin returns it if ResDock observed the removal. Running apps remain visible. To clear local order and exclusions, close ResDock and remove only windows-pins.json.
+
+Explorer's Taskband Favorites format is undocumented and may change. Missing or malformed data leaves the last valid list in place for the session. Unrecognized shell items can be skipped. Broken shortcuts may appear but fail to launch. Link metadata is refreshed about every 30 seconds.
+
 ## Drag items onto the dock
 
 Drag one or more desktop or File Explorer items anywhere onto ResDock. A turquoise outline and “Release to pin” prompt indicate a supported drag. Release to append pins in drop order. The confirmation counts added, duplicate and unavailable items. No item opens during the drop. Right-click a pin to move it left or right or unpin it.
@@ -39,6 +54,8 @@ Drag one or more desktop or File Explorer items anywhere onto ResDock. A turquoi
 - Existing pins.txt entries keep their order. No migration is required.
 
 ## Controls
+
+Click outside a menu once to dismiss it, including on the desktop. Escape closes the deepest open submenu first. While a menu is open, ResDock observes left clicks and temporarily registers plain Escape so the dock can leave focus with another app. If another program reserves Escape, use an outside click.
 
 - Start, Search and Task View use Win, Win+S and Win+Tab. The sliders use Win+A and the clock uses Win+N. Release modifier keys before clicking.
 - Click a closed pin to launch. Click one window to focus, minimize or restore. Multiple windows get a count badge and title picker. Scroll over a group to cycle windows. If the strip overflows, scrolling moves the strip instead.
@@ -78,6 +95,12 @@ Both executable checks return 0 on success. The tray test returns 2 if already o
 
 Tested on Windows 11 build 26300, English Explorer, 3840 × 2160 at 175% scaling. Release built with zero warnings and errors. The native tray round trip passed repeatedly. The smoke check passed CPU normalization, three refreshes, physical memory, live samples, five tiles for five windows, grouping, taskbar visibility and placement. CheckDock passed tray open/close, group selection, minimize, restore and exit. Shell shortcuts, pin edits, launch behavior, wheel gestures, fallback and physical pointer interactions still need hands-on checks.
 
+### Pin sync and menus
+
+Run the Release executable with --pin-test. It checks isolated pin lists and settings, simulated additions, removals, deduplication, order and exclusions across reloads, then compares a read-only snapshot of Explorer pins with manual pins. The local report in %TEMP%\ResDock-pins-test.txt includes app labels. It never changes Windows pins.
+
+At 175% scaling, verify that moving from a tile into its menu and waiting through a refresh leaves the popup bounds unchanged. Check dismissal with a single click on blank desktop space and Escape while Explorer has focus. Use disposable windows when checking commands and submenus.
+
 ### Isolated drop test
 
 Run the following with the Release build. It uses a temporary pin list, files, a folder and a shortcut. It passes WPF FileDrop data to the live dock drop handler and clicks the shortcut tile to verify argument delivery to a test process. It leaves the regular pin list and desktop files alone.
@@ -115,7 +138,18 @@ On the test display, existing and newly maximized frames reached pixel 2160 duri
 | --- | --- |
 | App identity | Improve unresolved frames, profiles, document shortcuts and direct package launches. The dock skips inaccessible, cloaked, untitled and most owned/tool windows. |
 | Metrics | Include helper executables and handle inaccessible processes. Same-path background processes count even without visible windows. Summed working sets can double-count shared pages. |
-| Pins and switching | Drag reordering, independent running order, native pin import, previews, jump lists, progress and attention badges. Validate foreground restrictions for elevated apps. |
+| Pins and switching | Drag reordering, independent running order, broader Explorer format coverage, previews, jump lists, progress and attention badges. Validate foreground restrictions for elevated apps. |
 | Shell | Direct visible tray controls, localization, notification badges, volume/network status, Widgets status, Show Desktop edge and peek. Verify shortcut behavior, keyboard navigation, Win+number and accessibility. |
 | Displays | Per-monitor placement and filtering, mixed DPI, desktop changes, full-screen exceptions and native auto-hide compatibility. |
 | Recovery | Test Explorer restarts, helper loss and system sleep. Simultaneous termination of both processes can defeat the watchdog. |
+
+## Build Setup.exe
+
+With the .NET 10 SDK and Inno Setup 6 installed, run these commands in PowerShell from the repository root. Keep the publish version aligned with the Version define in ResDock.iss.
+
+```powershell
+dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=0.2.0 -o bin\setup\payload
+& "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" ResDock.iss
+```
+
+The installer is written to `bin\setup\Setup.exe`.

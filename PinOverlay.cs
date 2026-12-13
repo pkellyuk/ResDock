@@ -1,0 +1,155 @@
+using System.Text.Json;
+namespace ResDock;
+
+// Windows pins form a separate layer. Automatic updates never write pins.txt.
+internal sealed class PinOverlay
+{
+    internal record Layout(string[] Order, string[] Hidden);
+    readonly string layoutFile;
+    readonly Pins store;
+    readonly StringComparer cmp = StringComparer.OrdinalIgnoreCase;
+    Layout layout = new([], []);
+    PinSnapshot? source;
+    internal List<string> Manual { get; private set; }
+    internal List<string> Visible { get; } = [];
+    readonly Dictionary<string, WindowsPin> imports = new(StringComparer.OrdinalIgnoreCase);
+    internal bool Imported(string path) => imports.ContainsKey(path);
+    internal string LaunchPath(string path) => imports.GetValueOrDefault(path)?.Launch ?? path;
+    internal bool Enabled { get; private set; }
+
+    internal PinOverlay(Pins store)
+    {
+        this.store = store;
+        Manual = store.Load();
+        layoutFile = store.LayoutFile;
+        try
+        {
+            if (File.Exists(layoutFile) && JsonSerializer.Deserialize<Layout>(File.ReadAllText(layoutFile))
+                is { Order: not null, Hidden: not null } saved) layout = saved;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { }
+        Visible.AddRange(Manual);
+    }
+
+    internal void Enable(bool value)
+    {
+        Enabled = value;
+        Rebuild();
+    }
+
+    string Key(string path) => source?.ManualKeys.GetValueOrDefault(path) ?? path;
+    static bool Equivalent(WindowsPin pin, HashSet<string> known) =>
+        known.Contains(pin.Key) || known.Contains(pin.Launch) || known.Contains(pin.Path) ||
+        (pin.Executable != null && known.Contains(pin.Executable));
+
+    internal void Update(PinSnapshot snapshot)
+    {
+        if (!Enabled || ReferenceEquals(source, snapshot)) return;
+        source = snapshot;
+        // An observed Windows unpin ends the local exclusion. A later re-pin
+        // is a fresh action. Never infer removals from an incomplete read.
+        if (layout.Hidden.Length > 0)
+        {
+            var present = snapshot.Items.Select(i => i.Key).ToHashSet(cmp);
+            var hidden = layout.Hidden.Where(present.Contains).ToArray();
+            if (hidden.Length != layout.Hidden.Length)
+                SaveLayout(layout with { Hidden = hidden });
+        }
+        Rebuild();
+    }
+
+    void Rebuild()
+    {
+        imports.Clear();
+        Visible.Clear();
+        Visible.AddRange(Manual);
+        if (!Enabled || source == null) return;
+        var known = Manual.Concat(Manual.Select(Key)).Concat(layout.Hidden).ToHashSet(cmp);
+        foreach (var item in source.Items)
+        {
+            if (Equivalent(item, known)) continue;
+            known.Add(item.Key);
+            known.Add(item.Path);
+            if (item.Executable != null) known.Add(item.Executable);
+            imports.Add(item.Path, item);
+            Visible.Add(item.Path);
+        }
+        if (layout.Order.Length == 0) return;
+        var order = layout.Order.Where(p => Visible.Contains(p, cmp)).Concat(Visible).Distinct(cmp).ToArray();
+        Visible.Clear();
+        Visible.AddRange(order);
+    }
+
+    void SaveLayout(Layout next)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(layoutFile)!);
+        File.WriteAllText(layoutFile + ".tmp", JsonSerializer.Serialize(next));
+        File.Move(layoutFile + ".tmp", layoutFile, true);
+        layout = next;
+    }
+
+    internal void Edit(List<string> next)
+    {
+        var manual = next.Where(p => !imports.ContainsKey(p)).ToList();
+        var hidden = layout.Hidden.ToHashSet(cmp);
+        foreach (var removed in Visible.Except(next, cmp))
+        {
+            if (source == null) continue;
+            var keys = new HashSet<string>(cmp) { removed, Key(removed) };
+            foreach (var item in source.Items.Where(i => Equivalent(i, keys))) hidden.Add(item.Key);
+        }
+        foreach (var added in next.Except(Visible, cmp)) hidden.Remove(Key(added));
+        bool moved = next.Count == Visible.Count && !Visible.SequenceEqual(next, cmp);
+        var order = moved || layout.Order.Length > 0 ? next.ToArray() : layout.Order;
+        var previous = layout;
+        bool changed = !previous.Order.SequenceEqual(order, cmp) || !hidden.SetEquals(previous.Hidden);
+        if (changed) SaveLayout(new(order, hidden.ToArray()));
+        try
+        {
+            if (!Manual.SequenceEqual(manual, cmp)) store.Save(manual);
+        }
+        catch
+        {
+            if (changed) SaveLayout(previous);
+            throw;
+        }
+        Manual = manual;
+        Rebuild();
+    }
+}
+
+public partial class DockWindow
+{
+    bool readingPins;
+    PinSnapshot? applied;
+
+    void SetPinSync(bool enabled)
+    {
+        overlay.Enable(enabled && windowsPins != null);
+        if (Latest != null) RenderApps(Latest);
+        if (IsLoaded) PollPins();
+    }
+
+    async void PollPins()
+    {
+        if (windowsPins == null || !overlay.Enabled || readingPins || openMenus != 0) return;
+        readingPins = true;
+        try
+        {
+            var manual = overlay.Manual.ToArray();
+            var result = await Task.Run(() => windowsPins.Read(manual));
+            if (result == null || result == applied || !IsLoaded || !overlay.Enabled || openMenus != 0 ||
+                !overlay.Manual.SequenceEqual(manual, comparer)) return;
+            overlay.Update(result);
+            applied = result;
+            if (Latest != null) RenderApps(Latest);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException
+            or ArgumentException or InvalidOperationException or System.Security.SecurityException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)
+        {
+            // Retain the last good projection while Explorer or its links are being updated.
+            System.Diagnostics.Debug.WriteLine(e.Message);
+        }
+        finally { readingPins = false; }
+    }
+}

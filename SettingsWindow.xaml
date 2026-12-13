@@ -14,6 +14,8 @@
    <ComboBox x:Name="ThemePicker" Padding="7,4" AutomationProperties.Name="Dock theme"/>
   </DockPanel>
   <CheckBox x:Name="FollowAccent" Content="Use Windows _accent color with Blue"/>
+  <CheckBox x:Name="SyncPins" Content="Sync Windows taskbar _pins"/>
+  <TextBlock Style="{StaticResource Hint}" Text="Adds Windows pins after your own. Turning this off hides imports. ResDock never changes your Windows pins. Applies on Save."/>
   <CheckBox x:Name="Dodge" Content="_Dodge windows"/>
   <TextBlock Style="{StaticResource Hint}" Text="Hide only on overlap. Pause at the bottom center of the selected area to reveal the dock."/>
   <CheckBox x:Name="Stay" Content="_Stay on top"/>

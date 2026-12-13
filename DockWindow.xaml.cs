@@ -20,7 +20,7 @@ class Tile : Button
     readonly ToolTip tip = new();
     readonly TextBlock badge = new() { FontSize = 10, FontWeight = FontWeights.Bold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center };
 
-    public Tile(string path)
+    public Tile(string path, string? shortcut = null)
     {
         ItemPath = path;
         bool app = Pins.IsApp(path);
@@ -31,11 +31,13 @@ class Tile : Button
             if (app)
                 try { Label = FileVersionInfo.GetVersionInfo(path).FileDescription?.Trim() is { Length: > 0 and < 50 } s ? s : Label; }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { }
+        if (shortcut != null && !path.Equals(shortcut, StringComparison.OrdinalIgnoreCase) && shortcut.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+            Label = Pins.Label(shortcut);
         Width = 56;
         AutomationProperties.SetName(this, Label);
         AutomationProperties.SetAutomationId(this, "app-" + Path.GetFileName(path));
         var stack = new StackPanel();
-        if ((packageIcon ?? Desktop.Icon(path)) is ImageSource icon)
+        if ((packageIcon ?? Desktop.Icon(shortcut ?? path)) is ImageSource icon)
             stack.Children.Add(new Image { Source = icon, Width = 36, Height = 36, Margin = new(0, 1, 0, 4) });
         else stack.Children.Add(new TextBlock { Text = Label[..1], FontSize = 24, Height = 41, HorizontalAlignment = HorizontalAlignment.Center });
         if (app)
@@ -105,7 +107,8 @@ class Tile : Button
 
 public partial class DockWindow : Window
 {
-    readonly Pins store;
+    readonly PinOverlay overlay;
+    readonly WindowsPins? windowsPins;
     readonly List<string> pins;
     readonly Sampler sampler = new();
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1.5) };
@@ -128,14 +131,17 @@ public partial class DockWindow : Window
 
     internal DockWindow(Pins storage, Preferences? config = null)
     {
-        store = storage;
-        pins = store.Load();
+        overlay = new PinOverlay(storage);
+        pins = overlay.Visible;
+        // Tests use isolated storage and inject fixtures instead of reading Explorer.
+        windowsPins = config == null ? new WindowsPins() : null;
         onForeground = (_, _, hwnd, _, _, _, _) => previousWindow = hwnd;
         InitializeComponent();
         EnablePinDrops();
         preferences = config ?? new Preferences();
         dodgeTimer.Tick += (_, _) => CheckDodge();
         Configure(preferences.Load());
+        SetPinSync(options.SyncWindowsPins);
         SourceInitialized += (_, _) =>
         {
             dockHandle = new WindowInteropHelper(this).Handle;
@@ -161,11 +167,14 @@ public partial class DockWindow : Window
         sampling = true;
         try
         {
+            PollPins();
             if (options.FollowAccent && options.Theme == "Blue") RefreshTheme();
             Time.Text = DateTime.Now.ToString("HH:mm");
             Date.Text = DateTime.Now.ToString("ddd d MMM");
             var saved = pins.Where(Pins.IsApp).ToArray();
-            Latest = await Task.Run(() => sampler.Read(saved));
+            var sample = await Task.Run(() => sampler.Read(saved));
+            if (openMenus != 0) return;
+            Latest = sample;
             RenderApps(Latest);
             Samples++;
             Position();
@@ -185,10 +194,10 @@ public partial class DockWindow : Window
             string path = order[i];
             if (!existing.TryGetValue(path, out var tile))
             {
-                tile = new Tile(path) { Style = (Style)FindResource(typeof(Button)) };
+                tile = new Tile(path, overlay.LaunchPath(path)) { Style = (Style)FindResource(typeof(Button)) };
                 tile.Click += (_, _) => Switch(tile);
                 tile.PreviewMouseRightButtonUp += (_, e) => { e.Handled = true; AppMenu(tile); };
-                tile.PreviewMouseUp += (_, e) => { if (e.ChangedButton == MouseButton.Middle) Launch(path); };
+                tile.PreviewMouseUp += (_, e) => { if (e.ChangedButton == MouseButton.Middle) Launch(overlay.LaunchPath(path)); };
                 tile.MouseWheel += (_, e) =>
                 {
                     if (tile.Windows.Count < 2 || Strip.ScrollableWidth > 0) return;
@@ -226,7 +235,7 @@ public partial class DockWindow : Window
 
     void Switch(Tile tile)
     {
-        if (tile.Windows.Count == 0) Launch(tile.ItemPath);
+        if (tile.Windows.Count == 0) Launch(overlay.LaunchPath(tile.ItemPath));
         else if (tile.Windows.Count == 1) Activate(tile.Windows[0], true);
         else AppMenu(tile);
     }
@@ -270,12 +279,13 @@ public partial class DockWindow : Window
         var menu = Popup(tile);
         foreach (var w in tile.Windows) Add(menu, w.Title, () => Activate(w));
         if (tile.Windows.Count > 0) menu.Items.Add(new Separator());
-        Add(menu, "Launch " + tile.Label, () => Launch(tile.ItemPath));
+        Add(menu, "Launch " + tile.Label, () => Launch(overlay.LaunchPath(tile.ItemPath)));
         int index = pins.FindIndex(p => comparer.Equals(p, tile.ItemPath));
         if (index < 0) Add(menu, "Pin to ResDock", () => Edit(p => p.Add(tile.ItemPath)));
         else
         {
-            Add(menu, "Unpin from ResDock", () => Edit(p => p.RemoveAt(index)));
+            Add(menu, overlay.Imported(tile.ItemPath) ? "Hide Windows pin in ResDock" : "Unpin from ResDock",
+                () => Edit(p => p.RemoveAt(index)));
             if (index > 0) Add(menu, "Move left", () => Edit(p => p.Reverse(index - 1, 2)));
             if (index < pins.Count - 1) Add(menu, "Move right", () => Edit(p => p.Reverse(index, 2)));
         }
@@ -296,11 +306,10 @@ public partial class DockWindow : Window
     {
         var next = pins.ToList();
         change(next);
-        try { store.Save(next); }
+        try { overlay.Edit(next); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         { MessageBox.Show(e.Message, "ResDock"); return false; }
-        pins.Clear();
-        pins.AddRange(next);
+        PollPins();
         if (Latest != null) RenderApps(Latest);
         return true;
     }

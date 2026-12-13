@@ -118,7 +118,7 @@ static partial class Desktop
         if (pid == 0 || pid != target.Pid || !Shell.IsWindowVisible(target.Handle)) return false;
         if (DwmGetWindowAttribute(target.Handle, 14, out int cloaked, 4) == 0 && cloaked != 0) return false;
         if (Desktop.IsPackage(target.Path) &&
-            !string.Equals(FrameApp(target.Handle, pid), target.Path, StringComparison.OrdinalIgnoreCase)) return false;
+            !string.Equals(FrameApp(target.Handle, pid) ?? ProcessApp(pid), target.Path, StringComparison.OrdinalIgnoreCase)) return false;
         return PostMessageW(target.Handle, WM_CLOSE, 0, 0);
     }
 
@@ -144,6 +144,18 @@ class Sampler
     {
         var windows = Desktop.Enumerate();
         var comparer = StringComparer.OrdinalIgnoreCase;
+        // A packaged desktop app may own its HWND directly. Use its package
+        // identity only when represented by a package pin.
+        var packagesPinned = pins.Where(Desktop.IsPackage).ToHashSet(comparer);
+        if (packagesPinned.Count > 0)
+        {
+            for (int i = 0; i < windows.Count; i++)
+            {
+                var w = windows[i];
+                if (!Desktop.IsPackage(w.Path) && Desktop.ProcessApp(w.Pid) is string id && packagesPinned.Contains(id))
+                    windows[i] = w with { Path = id };
+            }
+        }
         var paths = pins.Concat(windows.Select(w => w.Path)).ToHashSet(comparer);
         bool packages = paths.Any(Desktop.IsPackage);
         var names = paths.Select(Path.GetFileNameWithoutExtension).ToHashSet(comparer);

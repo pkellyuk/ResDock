@@ -11,6 +11,7 @@ internal sealed class Pins
 {
     readonly string file;
     bool unreadable;
+    internal string LayoutFile => Path.Combine(Path.GetDirectoryName(file)!, "windows-pins.json");
 
     public Pins(string? storagePath = null) => file = storagePath ??
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ResDock", "pins.txt");
