@@ -159,7 +159,7 @@ On the test display, existing and newly maximized frames reached pixel 2160 duri
 With the .NET 10 SDK and Inno Setup 6 installed, run these commands in PowerShell from the repository root. Keep the publish version aligned with the Version define in ResDock.iss.
 
 ```powershell
-dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=0.3.0 -o bin\setup\payload
+dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=0.3.1 -o bin\setup\payload
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" ResDock.iss
 ```
 

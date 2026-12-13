@@ -311,7 +311,7 @@ public partial class DockWindow : Window
                 Add(menu, label, () => CloseWindow(window));
             }
         }
-        ShowMenu(menu);
+        ShowDockMenu(menu, tile.Label);
         return menu;
     }
 
@@ -378,6 +378,24 @@ public partial class DockWindow : Window
         Add(menu, "Focus notification area", FocusTrayShortcut);
         menu.Items.Add(new Separator());
         Add(menu, "Exit ResDock", Close);
+        ShowDockMenu(menu, null);
+    }
+
+    void ShowDockMenu(ContextMenu menu, string? title)
+    {
+        menu.Tag = title;
+        menu.Template = (ControlTemplate)FindResource("DockMenuTemplate");
+        foreach (Control row in menu.Items)
+            row.Template = (ControlTemplate)FindResource(row is Separator ? "DockMenuDivider" : "DockMenuRow");
+        if (title != null)
+        {
+            menu.Opened += (_, _) =>
+            {
+                menu.UpdateLayout();
+                if (menu.Template.FindName("MenuName", menu) is TextBlock label)
+                    label.Width = Math.Max(0, Math.Floor(menu.ActualHeight) - 20);
+            };
+        }
         ShowMenu(menu);
     }
 }

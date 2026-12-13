@@ -4,6 +4,51 @@
  ShowActivated="False" ShowInTaskbar="False" Topmost="True" ResizeMode="NoResize"
  SizeToContent="WidthAndHeight" UseLayoutRounding="True" FontFamily="Segoe UI Variable Text">
  <Window.Resources>
+  <ControlTemplate x:Key="DockMenuTemplate" TargetType="ContextMenu">
+   <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+           BorderThickness="1" CornerRadius="10" SnapsToDevicePixels="True">
+    <DockPanel>
+     <Border DockPanel.Dock="Left" Width="34" Background="#FFFAFCFF" CornerRadius="9,0,0,9" IsHitTestVisible="False">
+      <Grid>
+       <TextBlock x:Name="Brand" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"
+                  FontFamily="Segoe UI Variable Display" FontSize="21" FontWeight="Bold">
+        <TextBlock.LayoutTransform><RotateTransform Angle="-90"/></TextBlock.LayoutTransform>
+        <Run Foreground="#192C48">Res</Run><Run Foreground="#0968B4" FontWeight="SemiBold">Dock</Run>
+       </TextBlock>
+       <TextBlock x:Name="MenuName" Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
+                  FontFamily="Segoe UI Variable Display" FontSize="16" FontWeight="SemiBold"
+                  Foreground="#192C48" TextAlignment="Center" TextTrimming="CharacterEllipsis"
+                  VerticalAlignment="Center" HorizontalAlignment="Center"
+                  Width="0">
+        <TextBlock.LayoutTransform><RotateTransform Angle="-90"/></TextBlock.LayoutTransform>
+       </TextBlock>
+      </Grid>
+     </Border>
+     <ScrollViewer x:Name="MenuScroll" Margin="5,9" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <ItemsPresenter/>
+     </ScrollViewer>
+    </DockPanel>
+   </Border>
+   <ControlTemplate.Triggers>
+    <Trigger Property="Tag" Value="{x:Null}">
+     <Setter TargetName="Brand" Property="Visibility" Value="Visible"/>
+     <Setter TargetName="MenuName" Property="Visibility" Value="Collapsed"/>
+    </Trigger>
+   </ControlTemplate.Triggers>
+  </ControlTemplate>
+  <ControlTemplate x:Key="DockMenuRow" TargetType="MenuItem">
+   <Border x:Name="Row" Background="Transparent" CornerRadius="5" Padding="12,7">
+    <ContentPresenter ContentSource="Header"/>
+   </Border>
+   <ControlTemplate.Triggers>
+    <Trigger Property="IsHighlighted" Value="True">
+     <Setter TargetName="Row" Property="Background" Value="{DynamicResource DockHover}"/>
+    </Trigger>
+   </ControlTemplate.Triggers>
+  </ControlTemplate>
+  <ControlTemplate x:Key="DockMenuDivider" TargetType="Separator">
+   <Border Height="1" Background="{DynamicResource DockTrack}" Margin="10,4"/>
+  </ControlTemplate>
   <Style TargetType="Button">
    <Setter Property="Width" Value="42"/>
    <Setter Property="Height" Value="62"/>

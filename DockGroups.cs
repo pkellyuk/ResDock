@@ -39,7 +39,7 @@ partial class Tile
         }
         string name = (title.Length == 0 ? "Group" : title) + " · " + string.Join(", ", members.Select(t => t.Label));
         AutomationProperties.SetName(this, name);
-        ToolTip = name + "\nClick to open · Right-click to manage";
+        ToolTip = null;
         var grid = new UniformGrid { Rows = 2, Columns = 2, Width = 38, Height = 38 };
         foreach (var t in members.Take(4)) grid.Children.Add(t.Mini(17));
         var frame = new Border { CornerRadius = new(11), Padding = new(4), Child = grid };
@@ -145,7 +145,6 @@ public partial class DockWindow
             previewGroup = menu;
             previewOwner = owner;
             leftAt = null;
-            ToolTipService.SetIsEnabled(owner, false);
         }
         var grid = menu.Icons;
         foreach (var member in owner.Members)
@@ -188,7 +187,6 @@ public partial class DockWindow
             {
                 previewGroup = null;
                 previewOwner = null;
-                ToolTipService.SetIsEnabled(owner, true);
             }
             PreviewMouseDown -= Dismiss;
             openMenus--;
@@ -210,7 +208,7 @@ public partial class DockWindow
             Add(menu, "Move out · " + member.Label, () => Separate(owner, member));
         menu.Items.Add(new Separator());
         AddMoves(menu, owner);
-        ShowMenu(menu);
+        ShowDockMenu(menu, owner.GroupName.Length == 0 ? "Unnamed group" : owner.GroupName);
     }
 
     internal void Separate(Tile owner, Tile? member)
