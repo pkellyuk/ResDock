@@ -1,0 +1,151 @@
+<Window x:Class="ResDock.FileView" x:ClassModifier="internal"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="ResDock · Files" Icon="Assets/ResDock.ico" Width="990" Height="630" MinWidth="700" MinHeight="440"
+ WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+ Foreground="{DynamicResource DockText}" FontFamily="Segoe UI Variable Text" FontSize="13" WindowStartupLocation="CenterScreen"
+ AllowDrop="True" PreviewKeyDown="Keys" Drop="Dropped" DragOver="DragOverFiles">
+ <WindowChrome.WindowChrome>
+  <WindowChrome CaptionHeight="36" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
+ </WindowChrome.WindowChrome>
+ <Window.Resources>
+  <ResourceDictionary>
+   <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="FileArtwork.xaml"/></ResourceDictionary.MergedDictionaries>
+   <SolidColorBrush x:Key="FileClear" Color="Transparent"/>
+   <Style TargetType="Button">
+    <Setter Property="Foreground" Value="{DynamicResource DockText}"/>
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Padding" Value="10,8"/><Setter Property="Margin" Value="0,1,2,1"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="Template">
+     <Setter.Value><ControlTemplate TargetType="Button">
+      <Border Padding="{TemplateBinding Padding}" CornerRadius="7" Background="{TemplateBinding Background}" x:Name="Surface">
+       <StackPanel Orientation="Horizontal" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}">
+        <TextBlock x:Name="Glyph" Text="{Binding Uid, RelativeSource={RelativeSource TemplatedParent}}" FontFamily="Segoe Fluent Icons" FontSize="15" Margin="0,0,8,0" VerticalAlignment="Center" Foreground="{DynamicResource DockAccent}"/>
+        <ContentPresenter VerticalAlignment="Center"/>
+       </StackPanel>
+      </Border>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource DockHover}"/></Trigger>
+       <Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource DockSelected}"/></Trigger>
+       <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Surface" Property="Opacity" Value=".4"/></Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate></Setter.Value>
+    </Setter>
+   </Style>
+   <Style x:Key="CaptionButton" TargetType="Button">
+    <Setter Property="Width" Value="46"/>
+    <Setter Property="Foreground" Value="{DynamicResource DockText}"/>
+    <Setter Property="FontFamily" Value="Segoe Fluent Icons"/>
+    <Setter Property="FontSize" Value="11"/>
+    <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
+    <Setter Property="Template">
+     <Setter.Value><ControlTemplate TargetType="Button">
+      <Border x:Name="CaptionFill" Background="Transparent" CornerRadius="5">
+       <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+      </Border>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="CaptionFill" Property="Background" Value="{DynamicResource DockHover}"/></Trigger>
+       <MultiTrigger>
+        <MultiTrigger.Conditions><Condition Property="IsMouseOver" Value="True"/><Condition Property="Tag" Value="Close"/></MultiTrigger.Conditions>
+        <Setter TargetName="CaptionFill" Property="Background" Value="#C63442"/><Setter Property="Foreground" Value="White"/>
+       </MultiTrigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate></Setter.Value>
+    </Setter>
+   </Style>
+   <Style x:Key="Section" TargetType="TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource DockMuted}"/><Setter Property="FontSize" Value="11"/>
+    <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Margin" Value="10,22,0,8"/>
+   </Style>
+  </ResourceDictionary>
+ </Window.Resources>
+ <Border x:Name="FileFrame" Background="{DynamicResource FileSurface}" BorderBrush="{DynamicResource DockRim}" BorderThickness="1" CornerRadius="12">
+ <DockPanel>
+  <DockPanel DockPanel.Dock="Top" Height="36" Margin="6,1,4,0">
+   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+    <Button Style="{StaticResource CaptionButton}" Content="&#xE921;" AutomationProperties.Name="Minimize" Click="MinimizeFiles"/>
+    <Button Style="{StaticResource CaptionButton}" x:Name="MaximizeButton" Content="&#xE922;" AutomationProperties.Name="Maximize" Click="MaximizeFiles"/>
+    <Button Style="{StaticResource CaptionButton}" Content="&#xE8BB;" Tag="Close" AutomationProperties.Name="Close" Click="CloseFiles"/>
+   </StackPanel>
+   <TextBlock Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}" VerticalAlignment="Center" Margin="10,0" FontSize="12" Foreground="{DynamicResource DockMuted}"/>
+  </DockPanel>
+  <Border DockPanel.Dock="Left" Background="{DynamicResource DockHover}" Width="194" Padding="12,18" BorderThickness="0,0,1,0" BorderBrush="{DynamicResource DockTrack}">
+   <DockPanel>
+    <Button DockPanel.Dock="Bottom" Content="Nearby devices" x:Name="NearbyButton" Uid="&#xE839;" Click="Nearby" Background="{DynamicResource DockSelected}"/>
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+     <StackPanel>
+      <StackPanel Orientation="Horizontal" Margin="7,0,0,9">
+       <Image Source="Assets/ResDock.ico" Width="29" Height="29" RenderOptions.BitmapScalingMode="HighQuality"/>
+       <TextBlock Text="ResDock" FontWeight="SemiBold" FontSize="20" Margin="9,0,0,0"/>
+      </StackPanel>
+      <TextBlock Style="{StaticResource Section}" Text="LOCATIONS"/>
+      <Button Content="This PC" Uid="&#xE7F8;" Click="Drives" x:Name="PcButton" HorizontalContentAlignment="Left"/>
+      <Button Content="Desktop" Uid="&#xE770;" Click="Home" x:Name="HomeButton" HorizontalContentAlignment="Left"/>
+      <Button Content="Downloads" Uid="&#xE896;" Click="Quick" Tag="Downloads" HorizontalContentAlignment="Left"/>
+      <Button Content="Documents" Uid="&#xE8A5;" Click="Quick" Tag="MyDocuments" HorizontalContentAlignment="Left"/>
+      <Button Content="Pictures" Uid="&#xEB9F;" Click="Quick" Tag="MyPictures" HorizontalContentAlignment="Left"/>
+      <TextBlock x:Name="PeerTitle" Style="{StaticResource Section}" Text="PAIRED DEVICES"/>
+      <StackPanel x:Name="Places"/>
+     </StackPanel>
+    </ScrollViewer>
+   </DockPanel>
+  </Border>
+  <DockPanel Margin="22,18,22,10">
+   <StackPanel DockPanel.Dock="Top">
+    <DockPanel>
+     <Button DockPanel.Dock="Left" x:Name="BackButton" Uid="&#xE72B;" Click="Back" ToolTip="Back" AutomationProperties.Name="Back"/>
+     <Button DockPanel.Dock="Left" Uid="&#xE74A;" Click="Up" ToolTip="Up one level" AutomationProperties.Name="Up"/>
+     <Button DockPanel.Dock="Left" Uid="&#xE72C;" Click="Reload" ToolTip="Refresh (F5)" AutomationProperties.Name="Refresh"/>
+     <Border DockPanel.Dock="Right" Background="{DynamicResource DockHover}" CornerRadius="8" Width="174" Padding="10,8" Margin="10,0,0,0">
+      <DockPanel>
+       <TextBlock FontFamily="Segoe Fluent Icons" Text="&#xE721;" Margin="0,0,8,0" VerticalAlignment="Center"/>
+       <Grid>
+        <TextBlock x:Name="Hint" Text="Search this folder" Foreground="{DynamicResource DockMuted}"/>
+        <TextBox x:Name="Query" Background="Transparent" BorderThickness="0" Padding="0" Foreground="{DynamicResource DockText}" CaretBrush="{DynamicResource DockText}" TextChanged="Search" AutomationProperties.Name="Search this folder"/>
+       </Grid>
+      </DockPanel>
+     </Border>
+     <TextBlock x:Name="Location" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource DockMuted}" VerticalAlignment="Center" Margin="6,0"/>
+    </DockPanel>
+    <TextBlock x:Name="Heading" FontSize="26" FontWeight="SemiBold" Margin="4,21,0,10" TextTrimming="CharacterEllipsis"/>
+    <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource DockTrack}" Padding="0,0,0,10" Margin="0,0,0,14">
+     <WrapPanel>
+      <Button Content="New folder" Uid="&#xE8F4;" Click="NewFolder" Background="{DynamicResource DockSelected}"/>
+      <Button Content="New window" Uid="&#xE78B;" Click="NewWindow" ToolTip="Ctrl+N"/>
+      <Button Content="Copy" Uid="&#xE8C8;" Click="Copy"/>
+      <Button Content="Paste" Uid="&#xE77F;" Click="Paste"/>
+      <Button Content="Rename" Uid="&#xE8AC;" Click="Rename"/>
+      <Button Content="Delete" Uid="&#xE74D;" Click="DeleteItems"/>
+     </WrapPanel>
+    </Border>
+   </StackPanel>
+   <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource DockTrack}" BorderThickness="0,1,0,0" Margin="0,8,0,0" Padding="4,9,0,0">
+    <TextBlock x:Name="Status" TextWrapping="Wrap" Foreground="{DynamicResource DockMuted}"/>
+   </Border>
+   <ListBox x:Name="Items" SelectionMode="Extended" Background="Transparent" Foreground="{DynamicResource DockText}" BorderThickness="0"
+     ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
+     PreviewMouseLeftButtonDown="Press" PreviewMouseMove="Drag" MouseDoubleClick="Open" PreviewMouseRightButtonUp="RightClick">
+    <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ListBox.ItemsPanel>
+    <ListBox.ItemContainerStyle>
+     <Style TargetType="ListBoxItem">
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
+       <Border x:Name="Cell" Background="Transparent" BorderThickness="1" BorderBrush="Transparent" Margin="3" Padding="7,11" CornerRadius="12"><ContentPresenter/></Border>
+       <ControlTemplate.Triggers>
+        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Cell" Property="Background" Value="{DynamicResource DockHover}"/></Trigger>
+        <Trigger Property="IsSelected" Value="True"><Setter TargetName="Cell" Property="Background" Value="{DynamicResource DockSelected}"/><Setter TargetName="Cell" Property="BorderBrush" Value="{DynamicResource DockAccent}"/></Trigger>
+       </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+     </Style>
+    </ListBox.ItemContainerStyle>
+    <ListBox.ItemTemplate><DataTemplate>
+     <StackPanel Width="115" Height="103" ToolTip="{Binding Name}">
+      <ContentControl Content="{Binding}" ContentTemplate="{StaticResource FileArtwork}"/>
+      <TextBlock Text="{Binding Name}" TextAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,10,0,3" FontWeight="SemiBold"/>
+      <TextBlock Text="{Binding Detail}" FontSize="11" TextAlignment="Center" Foreground="{DynamicResource DockMuted}"/>
+     </StackPanel>
+    </DataTemplate></ListBox.ItemTemplate>
+   </ListBox>
+  </DockPanel>
+ </DockPanel>
+ </Border>
+</Window>

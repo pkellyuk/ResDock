@@ -9,6 +9,7 @@ internal static class Shell
     internal static extern nint FindWindow(string cls, string? name = null);
     [DllImport("user32")] internal static extern bool IsWindowVisible(nint hwnd);
     [DllImport("user32")] static extern short GetAsyncKeyState(int key);
+    internal static bool LeftDown => GetAsyncKeyState(1) < 0;
     [DllImport("user32")] static extern uint SendInput(uint count, Input[] input, int size);
 
     // Native INPUT includes a union as large as MOUSEINPUT on 64-bit Windows.
@@ -34,7 +35,7 @@ internal static class Shell
     public static bool OverflowVisible => IsWindowVisible(FindWindow("TopLevelWindowForOverflowXamlIsland"));
 
     [DllImport("user32", CharSet = CharSet.Unicode)]
-    static extern nint FindWindowEx(nint parent, nint after, string cls, string? name);
+    internal static extern nint FindWindowEx(nint parent, nint after, string cls, string? name);
 
     // Reacquire on every use so stale Explorer elements don't survive a shell restart.
     static bool InvokeChevron()

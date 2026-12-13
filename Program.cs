@@ -11,11 +11,15 @@ static class Program
             MessageBox.Show("ResDock requires 64-bit Windows 11.");
             return 1;
         }
-        if (args is ["--taskbar-helper", var owner, var key] && int.TryParse(owner, out int pid))
+        if (args is [var helper, var owner, var key] && helper is ("--taskbar-helper" or "--desktop-helper") && int.TryParse(owner, out int pid))
         {
-            try { return TaskbarGuard.Watch(pid, key); } catch { return 9; }
+            try { return TaskbarGuard.Watch(pid, key, helper == "--desktop-helper"); } catch { return 9; }
         }
         if (args is ["--pin-probe", var id] && Guid.TryParse(id, out var probe)) return DropTest.Signal(probe);
+        if (args is ["--discovery-test"]) return LanTest.Advertise().GetAwaiter().GetResult();
+        if (args is ["--desktop-restore-test"]) return FileViewTest.Restore();
+        if (args is ["--files-test"]) return FileViewTest.Run();
+        if (args is ["--lan-test"]) return LanTest.Run().GetAwaiter().GetResult();
         if (args is ["--pin-test"]) return PinTest.Run();
         if (args is ["--app-test"]) return AppTest.Run();
         if (args is ["--area-test"]) return BehaviorTest.WorkArea();

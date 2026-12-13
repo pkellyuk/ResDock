@@ -8,10 +8,11 @@ using System.Windows.Threading;
 
 namespace ResDock;
 
-internal record DockOptions(bool Dodge = false, bool StayOnTop = true, bool ScreenEdge = false, int Gap = 12, int Height = 76, bool HideTaskbar = false, int StartReduction = 20, string Theme = "Blue", bool FollowAccent = false, bool SyncWindowsPins = true, bool HoverGroups = true)
+internal record DockOptions(bool Dodge = false, bool StayOnTop = true, bool ScreenEdge = false, int Gap = 12, int Height = 76, bool HideTaskbar = false, int StartReduction = 20, string Theme = "Blue", bool FollowAccent = false, bool SyncWindowsPins = true, bool HoverGroups = true, bool DesktopOverlay = false, bool LanSharing = false, int GlassTransparency = 22)
 {
     public DockOptions Validated() => this with
     {
+        GlassTransparency = Math.Clamp(GlassTransparency, 0, 95),
         Gap = Math.Clamp(Gap, 0, 32),
         Height = Math.Clamp(Height, 52, 108),
         StartReduction = Math.Clamp(StartReduction, 0, 68),
@@ -149,8 +150,10 @@ public partial class DockWindow
         var palette = DockTheme.Themes[options.Theme];
         if (options.Theme == "Blue" && options.FollowAccent)
             palette = palette.Tinted(DockTheme.WindowsAccent());
-        if (Equals(resources["CurrentDockTheme"], palette)) return;
-        palette.Apply(resources);
+        int transparency = options.Theme == "Glass" ? options.GlassTransparency : 0;
+        if (Equals(resources["CurrentDockTheme"], palette) && Equals(resources["GlassTransparency"], transparency)) return;
+        palette.Apply(resources, transparency);
+        resources["GlassTransparency"] = transparency;
         resources["CurrentDockTheme"] = palette;
     }
 
@@ -263,8 +266,12 @@ public partial class DockWindow
     {
         bool previous = guard != null;
         SetSuppression(value.HideTaskbar);
-        try { preferences.Save(value); }
-        catch { SetSuppression(previous); throw; }
+        try
+        {
+            SetExtras(value);
+            preferences.Save(value);
+        }
+        catch { SetSuppression(previous); SetExtras(preferences.Load()); throw; }
         Configure(value);
         SetPinSync(value.SyncWindowsPins);
     }

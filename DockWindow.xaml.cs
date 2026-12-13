@@ -181,11 +181,14 @@ public partial class DockWindow : Window
         Loaded += (_, _) =>
         {
             Refresh(); timer.Start();
+            if (windowsPins != null)
+                try { SetExtras(options, false); }
+                catch (Exception ex) { MessageBox.Show(ex.Message, "ResDock"); }
             if (options.HideTaskbar)
                 try { SetSuppression(true); }
                 catch (Exception ex) { MessageBox.Show(ex.Message, "ResDock"); }
         };
-        Closed += (_, _) => { if (dragging != null) EndDrag(); timer.Stop(); settings?.Close(); dodgeTimer.Stop(); SetSuppression(false); if (hook != 0) Desktop.UnhookWinEvent(hook); };
+        Closed += (_, _) => { if (dragging != null) EndDrag(); timer.Stop(); settings?.Close(); StopExtras(); dodgeTimer.Stop(); SetSuppression(false); if (hook != 0) Desktop.UnhookWinEvent(hook); };
     }
 
     async void Refresh()
@@ -281,12 +284,21 @@ public partial class DockWindow : Window
 
     void Switch(Tile tile)
     {
-        if (tile.Windows.Count == 0) Launch(overlay.LaunchPath(tile.ItemPath));
+        if (desktopIcon != null && Path.IsPathFullyQualified(tile.ItemPath) && Directory.Exists(tile.ItemPath))
+            Browse(tile.ItemPath);
+        else if (tile.Windows.Count == 0) Launch(overlay.LaunchPath(tile.ItemPath));
         else if (tile.Windows.Count == 1) Activate(tile.Windows[0], true);
         else AppMenu(tile);
     }
 
-    static ContextMenu Popup(Button owner) => new()
+    internal static ContextMenu FileMenu(FrameworkElement owner)
+    {
+        var menu = Popup(owner);
+        menu.Placement = PlacementMode.MousePoint;
+        return menu;
+    }
+
+    static ContextMenu Popup(FrameworkElement owner) => new()
     {
         PlacementTarget = owner,
         Placement = PlacementMode.Top,
@@ -298,7 +310,7 @@ public partial class DockWindow : Window
         Padding = new(4)
     };
 
-    static void Add(ContextMenu menu, string label, Action action)
+    internal static void Add(ContextMenu menu, string label, Action action)
     {
         var item = new MenuItem { Header = new TextBlock { Text = label, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 360 }, Padding = new(8, 6, 12, 6) };
         AutomationProperties.SetName(item, label);
@@ -404,6 +416,8 @@ public partial class DockWindow : Window
     {
         var menu = Popup((Button)sender);
         Add(menu, "Dock settings…", ShowSettings);
+        if (desktopIcon != null || sharing != null) Add(menu, "Browse files", () => Browse(null));
+        if (sharing != null) Add(menu, "Nearby devices", () => Nearby());
         menu.Items.Add(new Separator());
         Add(menu, "Show desktop", () => Send('D'));
         Add(menu, "Widgets", () => Send('W'));
@@ -413,7 +427,7 @@ public partial class DockWindow : Window
         ShowDockMenu(menu, null);
     }
 
-    void ShowDockMenu(ContextMenu menu, string? title)
+    internal void ShowDockMenu(ContextMenu menu, string? title)
     {
         menu.Tag = title;
         menu.Template = (ControlTemplate)FindResource("DockMenuTemplate");

@@ -52,7 +52,7 @@ internal sealed record DockTheme(string Top, string Bottom, string Rim, string T
     }
 
     static Color Parse(string value) => (Color)ColorConverter.ConvertFromString(value);
-    internal void Apply(ResourceDictionary resources)
+    internal void Apply(ResourceDictionary resources, int transparency = 22)
     {
         var surface = new LinearGradientBrush(Parse(Top), Parse(Bottom), new Point(.25, 0), new Point(.35, 1));
         if (this == Themes["Glass"])
@@ -62,9 +62,26 @@ internal sealed record DockTheme(string Top, string Bottom, string Rim, string T
             surface.EndPoint = new Point(.47, 1);
             surface.GradientStops.Add(new GradientStop(Parse("#C15B7080"), .035));
             surface.GradientStops.Add(new GradientStop(Parse("#B91B344B"), .48));
+            foreach (var stop in surface.GradientStops)
+            {
+                var color = stop.Color;
+                color.A = (byte)Math.Clamp(Math.Round(color.A * (100 - transparency) / 78d), 0, 255);
+                if (transparency == 0) color.A = 255;
+                stop.Color = color;
+            }
         }
         surface.Freeze();
         resources["DockSurface"] = surface;
+        // Layer the Files background once. Keep the foreground and controls opaque.
+        if (this == Themes["Glass"]) resources["FileSurface"] = surface;
+        else
+        {
+            var color = Parse(Popup);
+            color.A = 255;
+            var background = new SolidColorBrush(color);
+            background.Freeze();
+            resources["FileSurface"] = background;
+        }
         void Set(string key, string value)
         {
             var brush = new SolidColorBrush(Parse(value));

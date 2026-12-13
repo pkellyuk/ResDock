@@ -130,6 +130,11 @@ static class BehaviorTest
                     png.Save(file);
                 }
                 Check(!panel.FollowAccent.IsEnabled, "Glass ignores Windows accent");
+                panel.GlassSlider.Value = 80;
+                Check(panel.GlassOptions.Visibility == Visibility.Visible &&
+                    ((LinearGradientBrush)app.Resources["DockSurface"]).GradientStops.All(s => s.Color.A < 65),
+                    "live Glass transparency");
+                panel.GlassSlider.Value = 22;
                 panel.ThemePicker.SelectedItem = "Blue";
                 Check(panel.FollowAccent.IsEnabled && panel.FollowAccent.IsChecked == false, "original Blue by default");
                 panel.FollowAccent.IsChecked = true;

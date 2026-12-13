@@ -16,6 +16,7 @@ public partial class SettingsWindow : Window
         Populate(value);
         FollowAccent.Click += (_, _) => Preview();
         ThemePicker.SelectionChanged += (_, _) => Preview();
+        GlassSlider.ValueChanged += (_, _) => Preview();
         Gap.ValueChanged += (_, _) => Preview();
         Reduction.ValueChanged += (_, _) => Preview();
         SizeSlider.ValueChanged += (_, _) => Preview();
@@ -30,18 +31,23 @@ public partial class SettingsWindow : Window
         Stay.IsChecked = v.StayOnTop;
         SyncPins.IsChecked = v.SyncWindowsPins;
         HoverGroups.IsChecked = v.HoverGroups;
+        Overlay.IsChecked = v.DesktopOverlay;
+        Sharing.IsChecked = v.LanSharing;
         Dodge.IsChecked = v.Dodge;
         Suppress.IsChecked = v.HideTaskbar;
         Anchor.SelectedIndex = v.ScreenEdge ? 1 : 0;
+        GlassSlider.Value = v.GlassTransparency;
         Gap.Value = v.Gap;
         SizeSlider.Value = v.Height;
         Reduction.Value = v.StartReduction;
         Preview();
     }
     DockOptions Values => new(Dodge.IsChecked == true, Stay.IsChecked == true, Anchor.SelectedIndex == 1,
-        (int)Gap.Value, (int)SizeSlider.Value, Suppress.IsChecked == true, (int)Reduction.Value, ThemePicker.SelectedItem as string ?? "Blue", FollowAccent.IsChecked == true, SyncPins.IsChecked == true, HoverGroups.IsChecked == true);
+        (int)Gap.Value, (int)SizeSlider.Value, Suppress.IsChecked == true, (int)Reduction.Value, ThemePicker.SelectedItem as string ?? "Blue", FollowAccent.IsChecked == true, SyncPins.IsChecked == true, HoverGroups.IsChecked == true, Overlay.IsChecked == true, Sharing.IsChecked == true, (int)GlassSlider.Value);
     void Preview()
     {
+        GlassOptions.Visibility = Values.Theme == "Glass" ? Visibility.Visible : Visibility.Collapsed;
+        GlassValue.Text = $"{Values.GlassTransparency}%";
         FollowAccent.IsEnabled = Values.Theme == "Blue";
         GapValue.Text = $"{Values.Gap} DIP";
         HeightValue.Text = $"{Values.Height} DIP";

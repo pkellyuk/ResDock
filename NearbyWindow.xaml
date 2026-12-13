@@ -1,0 +1,41 @@
+<Window x:Class="ResDock.NearbyWindow" x:ClassModifier="internal"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="ResDock · Nearby devices" Icon="Assets/ResDock.ico" Width="580" Height="580" MinWidth="490" MinHeight="430"
+ Background="{DynamicResource DockPopup}" Foreground="{DynamicResource DockText}" FontFamily="Segoe UI Variable Text"
+ WindowStartupLocation="CenterScreen" AllowDrop="True" Drop="Dropped">
+ <Window.Resources>
+  <Style TargetType="Button">
+   <Setter Property="Padding" Value="14,7"/><Setter Property="Margin" Value="0,0,6,0"/>
+   <Setter Property="Background" Value="#EBF3FF"/><Setter Property="Foreground" Value="#152943"/>
+   <Setter Property="BorderThickness" Value="0"/>
+  </Style>
+  <Style TargetType="ListBox">
+   <Setter Property="Background" Value="{DynamicResource DockTrack}"/><Setter Property="Foreground" Value="{DynamicResource DockText}"/>
+   <Setter Property="Padding" Value="6"/><Setter Property="BorderThickness" Value="0"/>
+  </Style>
+ </Window.Resources>
+ <Grid Margin="22">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <StackPanel>
+   <TextBlock Text="Nearby devices" FontSize="24" FontWeight="SemiBold"/>
+   <TextBlock x:Name="Identity" Margin="0,5,0,12" Foreground="{DynamicResource DockAccent}"/>
+   <TextBlock TextWrapping="Wrap" Margin="0,0,0,10" Text="Select each PC on the other and compare the pairing code. Both PCs must confirm. Pair only devices you trust with all your local drives."/>
+  </StackPanel>
+  <ListBox Grid.Row="1" x:Name="Found"/>
+  <StackPanel Grid.Row="2">
+   <Button Content="Pair selected PC" Click="Pair" HorizontalAlignment="Left" Margin="0,8,0,14"/>
+   <TextBlock Text="Paired devices" FontWeight="SemiBold" FontSize="17" Margin="0,0,0,8"/>
+  </StackPanel>
+  <ListBox Grid.Row="3" x:Name="Known" MouseDoubleClick="Browse"/>
+  <StackPanel Grid.Row="4" Margin="0,10,0,0">
+   <WrapPanel>
+    <Button Content="Browse drives" Click="Browse"/>
+    <Button Content="Choose files" Click="Choose"/>
+    <Button Content="Send" Click="Send"/>
+    <Button Content="Unpair" Click="Unpair"/>
+   </WrapPanel>
+   <TextBlock Text="Drop files here to send to the selected PC’s Downloads\ResDock folder." Margin="0,12,0,4" TextWrapping="Wrap"/>
+   <TextBlock x:Name="Status" Foreground="{DynamicResource DockAccent}" TextWrapping="Wrap"/>
+  </StackPanel>
+ </Grid>
+</Window>

@@ -17,7 +17,7 @@ internal sealed class TaskbarGuard : IDisposable
         }
     }
     readonly Process helper;
-    public TaskbarGuard()
+    public TaskbarGuard(bool desktop = false)
     {
         string key = @"Local\ResDock-" + Guid.NewGuid().ToString("N");
         stop = new(false, EventResetMode.ManualReset, key);
@@ -26,12 +26,12 @@ internal sealed class TaskbarGuard : IDisposable
         helper = Process.Start(new ProcessStartInfo(Environment.ProcessPath!)
         {
             UseShellExecute = false,
-            ArgumentList = { "--taskbar-helper", Environment.ProcessId.ToString(), key }
+            ArgumentList = { desktop ? "--desktop-helper" : "--taskbar-helper", Environment.ProcessId.ToString(), key }
         })!;
         if (!ready.WaitOne(4000))
         {
             Dispose();
-            throw new IOException("The taskbar recovery helper could not start.");
+            throw new IOException("The recovery helper could not start.");
         }
     }
     public void Dispose()
@@ -43,13 +43,24 @@ internal sealed class TaskbarGuard : IDisposable
         tray.Dispose();
         stop.Dispose();
     }
-    public static int Watch(int pid, string key)
+    public static int Watch(int pid, string key, bool desktop = false)
     {
         using var owner = Process.GetProcessById(pid);
         if (owner.HasExited || owner.MainModule?.FileName != Environment.ProcessPath) return 9;
         using var stop = EventWaitHandle.OpenExisting(key);
         using var ready = EventWaitHandle.OpenExisting(key + "-ready");
         using var tray = EventWaitHandle.OpenExisting(key + "-tray");
+        if (desktop)
+        {
+            using var icons = new DesktopIcons();
+            while (!owner.HasExited && !stop.WaitOne(0))
+            {
+                icons.Hide();
+                ready.Set();
+                if (stop.WaitOne(500)) break;
+            }
+            return 0;
+        }
         long resume = 0;
         using var lease = new TaskbarLease();
         while (!owner.HasExited && !stop.WaitOne(0))

@@ -10,6 +10,28 @@ Double-click **Run-ResDock.cmd** or open **bin\Release\net10.0-windows\ResDock.e
 
 Explorer still owns the shell, tray and taskbar. ResDock sits above the primary taskbar and overlays application content. It changes no shell, startup, auto-hide, registry or taskbar settings. Pin edits are saved in %LOCALAPPDATA%\ResDock\pins.txt. Remove that file with ResDock closed to restore the initial Explorer and Edge pins where installed.
 
+## Desktop and nearby files
+
+Both options start off. Use **⋮ → Dock settings** and save changes. The desktop icon and sharing service can run independently.
+
+**Show This PC on the ResDock desktop** starts with a movable This PC icon at the top left of the primary screen. Click it to browse local drives. Choose **Desktop** in the browser for your Desktop and Public Desktop files. A helper temporarily hides the native Explorer icon view. It restores only a view it actually hid when ResDock exits or the owner process dies. Explorer keeps running. No Explorer, registry, SMB or firewall settings are changed. If the Windows icons were already hidden, they stay hidden. Killing both the helper and ResDock can prevent restoration.
+
+Right-click the ResDock desktop to add file and folder shortcuts, create a folder, paste a shortcut or arrange icons. You can also drag local items onto empty desktop space. Shortcut positions and labels are stored in %LOCALAPPDATA%\ResDock\desktop.json. Removing a ResDock shortcut leaves its target intact. Right-click an item in the file browser for more actions. **Create shortcut here** writes a Windows .lnk file to the current local folder. Ctrl+F filters the current folder.
+
+Each paired PC appears on the ResDock desktop with its device name when both options are enabled. Click it for its drives, or drop files onto it to copy to its inbox. Dragging a desktop shortcut onto a folder or paired computer copies the target. Right-click a computer to send files or manage pairing.
+
+**Enable nearby file sharing on my LAN** advertises the PC name and certificate fingerprint over UDP. ResDock uses direct TCP connections with mutually authenticated TLS on port 47836. It uses IPv4 on private-address Ethernet and Wi-Fi subnets, which can include virtual adapters. Use only on trusted networks. Discovery requires broadcasts and inbound connections to be permitted on both PCs.
+
+1. Enable sharing on both PCs. Open **⋮ → Nearby devices** on each.
+2. Select the other PC on each screen and choose **Pair selected PC**. Compare all five groups of characters before accepting on both PCs.
+3. Pairing grants persistent read, write and delete access to files on all local fixed and removable drives accessible to the running Windows account. There are no per-transfer approvals. Use **Unpair** to revoke access on this PC. Disable sharing or exit to stop the service. Pairings survive restarts.
+4. Select a paired PC and drop files in Nearby devices to send them to its user profile’s Downloads\ResDock folder. You can also choose files and press **Send**. Open **Browse drives** to choose an exact location.
+5. In **⋮ → Browse files**, use **New window** (Ctrl+N) for side-by-side browsing. Drag files or folders between ResDock windows, drop them onto a paired PC button, or use Ctrl+C and Ctrl+V. Double-click a remote file to download it. Use F5 to refresh, F2 to rename and Delete to permanently remove a file or empty folder after confirmation.
+
+Transfers copy the original. Large files use up to four workers, each handling an 8 MiB chunk. A completed file takes its final name only after all chunks arrive. Duplicate filenames get a numbered suffix. Choose a new destination for conflicting folder names. Cancellation can leave completed files in a partially copied folder. Links, cloud reparse points, mapped network drives and UNC paths are excluded. The browser hides hidden and system entries, but copying a whole folder includes hidden files. Remote selections work inside ResDock, not as Windows Explorer virtual files.
+
+The per-user identity and pairing list are stored under %LOCALAPPDATA%\ResDock. The identity uses Windows user data protection. Test with `--lan-test` (isolated loopback identities) and `--files-test` (temporary browser fixtures). The separate `--discovery-test` advertises a temporary ID on the LAN for about nine seconds. The `--desktop-restore-test` briefly suppresses the native icon view and verifies restoration.
+
 ## Dock settings
 
 Use **⋮ → Dock settings…** or run the launcher again to open settings even if another window covers the dock. Choose Save to persist options in %LOCALAPPDATA%\ResDock\settings.json. Cancel rolls back live previews. Defaults followed by Save restores the original appearance and behavior without changing pins.
@@ -18,7 +40,7 @@ Use **⋮ → Dock settings…** or run the launcher again to open settings even
 | --- | --- |
 | Open groups on hover | On by default. Pause over a group to preview it. Move away from the icon and popup to close it, or click the group icon to keep it open. |
 | Sync Windows taskbar pins | On by default. Save to apply. Turn off to remove the Windows layer while keeping manual pins and running apps. |
-| Theme | Blue (original), Dark, Light or Glass. The dock previews each selection immediately. With Blue selected, enable **Use Windows accent color with Blue** to tint the surface, Start symbol, badge and selection using the current Windows accent. This is off by default and updates on the next sampling cycle. Glass uses translucent tinted layers and a highlight, with no backdrop capture or live blur. |
+| Theme | Blue (original), Dark, Light or Glass. The dock previews each selection immediately. With Blue selected, enable **Use Windows accent color with Blue** to tint the surface, Start symbol, badge and selection using the current Windows accent. This is off by default and updates on the next sampling cycle. Glass has a live background transparency slider shared by the dock and ResDock Files windows (0–95%, default 22%). Icons and labels retain their opacity. No backdrop capture or live blur. |
 | Start height reduction | Subtract 0–68 device-independent pixels from the usual height while Start or Search is open. Defaults to 20, with a minimum resulting height of 40. Choose zero to disable shrinking. |
 | Dodge windows | Off by default. Checks the usual dock rectangle against visible window frames, including maximized windows. It ignores ResDock, desktop surfaces, taskbars, minimized and DWM-cloaked windows, and some non-activating overlays. It reserves no space. Brief overlaps and transitions are filtered. |
 | Stay on top | On by default and independent of dodge. Turning it off permits other windows to cover the dock. Revealing a dodged dock temporarily brings it forward. |
@@ -161,7 +183,7 @@ On the test display, existing and newly maximized frames reached pixel 2160 duri
 With the .NET 10 SDK and Inno Setup 6 installed, run these commands in PowerShell from the repository root. Keep the publish version aligned with the Version define in ResDock.iss.
 
 ```powershell
-dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=0.4.0 -o bin\setup\payload
+dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=0.5.0 -o bin\setup\payload
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" ResDock.iss
 ```
 
