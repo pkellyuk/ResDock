@@ -83,6 +83,15 @@ static class DropTest
                 Check(store.Load()[0] == link, "move left");
                 dock.Move(tile, first, 1);
                 Check(store.Load().SequenceEqual(expected), "move right");
+                var stopped = new Snapshot([], new(), 1024);
+                var running = new Snapshot([], new() { [existing] = new Usage(25, 256, 1) }, 1024);
+                var normal = (StackPanel)((Grid)first.Content).Children[0];
+                var bars = (StackPanel)normal.Children[1];
+                first.UpdateMeters(stopped);
+                Check(bars.Visibility == Visibility.Hidden, "stopped dock app hides both tracks");
+                first.UpdateMeters(running);
+                Check(bars.Visibility == Visibility.Visible, "background process shows dock bars");
+                Check(new Sampler().Read([link]).Stats.ContainsKey(link), "shortcut meters resolve executable with arguments");
                 dock.Move(tile, first, 0);
                 dock.Move(third, first, 0);
                 Check(first.Members.Length == 3 && !dock.Apps.Children.Contains(tile) &&
@@ -100,12 +109,31 @@ static class DropTest
                 var grid = popup.Icons;
                 Check(popup.IsVisible && grid.Children.Count == 2, "group popup");
                 popup.UpdateLayout();
+                var small = (System.Windows.Controls.Primitives.UniformGrid)((Border)first.Content).Child;
+                var miniBars = (StackPanel)((StackPanel)small.Children[0]).Children[1];
+                var popupBars = (StackPanel)((StackPanel)((Button)grid.Children[0]).Content).Children[1];
+                first.UpdateMeters(running);
+                popup.UpdateLayout();
+                Check(new[] { miniBars, popupBars }.All(panel => panel.IsVisible &&
+                    panel.Children.Cast<Border>().All(track => ((Border)track.Child).Width == 17)), "group preview and open group match CPU and RAM");
+                first.UpdateMeters(stopped);
+                Check(!miniBars.IsVisible && !popupBars.IsVisible, "stopped group app hides both tracks");
+                first.UpdateMeters(dock.Latest!);
                 double left = grid.TranslatePoint(new Point(), popup).X;
                 Check(Math.Abs(left - (popup.ActualWidth - grid.ActualWidth - left)) < 2, "balanced group margins");
                 popup.Heading.Focus();
                 popup.Heading.Text = "Work";
                 grid.Focus();
                 Check(new PinOverlay(store).GroupName(link) == "Work" && first.GroupName == "Work", "save group name");
+                var memberButton = (Button)grid.Children[1];
+                Check(memberButton.CaptureMouse() && dock.StartMemberDrag(popup, memberButton, tile, first, _ => { }),
+                    "member drag captures across popup and dock");
+                Check(grid.IsMouseCaptured && dock.MemberDestination(popup, first,
+                    memberButton.PointToScreen(new Point(40, 32))).index == 1, "hit second member during captured drag");
+                Check(dock.MemberDestination(popup, first, first.PointToScreen(new Point(4, 32))) == (-1, first, -1),
+                    "hit dock insertion slot from popup across windows");
+                grid.ReleaseMouseCapture();
+                Check(memberButton.Opacity == 1 && popup.IsVisible && !signal.WaitOne(0), "cancel member drag without launching");
                 var corner = popup.PointToScreen(new Point());
                 popup.OnLeftDown((int)corner.X + 30, (int)corner.Y + 30);
                 await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
@@ -138,7 +166,41 @@ static class DropTest
                 ((Button)grid.Children[1]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Check(!popup.IsVisible, "selection closes group");
                 Check(dock.Topmost, "preserve always-on-top after group");
-                dock.Separate(first, null);
+                Check(dock.ReorderMember(first, 1, 0) == tile &&
+                    new PinOverlay(store).Groups.Single().SequenceEqual([link, existing]) &&
+                    tile.GroupName == "Work", "reorder first member and retain name on disk");
+                Check(dock.ReorderMember(tile, 0, 1) == first, "reorder member to end");
+                var folderTile = dock.Apps.Children.Cast<Tile>().Single(t => t.ItemPath == folder);
+                dock.Move(third, folderTile, 0);
+                var other = dock.OpenGroup(folderTile);
+                other.Heading.Focus();
+                other.Heading.Text = "Other";
+                other.Icons.Focus();
+                dock.UpdateLayout();
+                Check(dock.MemberDestination(other, folderTile, first.PointToScreen(new Point(28, 32))) ==
+                    (-1, first, 0), "hit another group center");
+                other.Close();
+                dock.TransferMember(first, tile, folderTile, 0);
+                Check(first.Members.Length == 1 && folderTile.Members.SequenceEqual([folderTile, third, tile]) &&
+                    new PinOverlay(store).GroupName(link) == "Other", "transfer to another group and dissolve singleton");
+                dock.TransferMember(folderTile, folderTile, first, -1);
+                Check(third.GroupName == "Other" && third.Members.SequenceEqual([third, tile]) &&
+                    store.Load().IndexOf(folder) + 1 == store.Load().IndexOf(existing),
+                    "drag first member to dock at chosen position");
+                dock.Separate(third, null);
+                dock.UpdateLayout();
+                string added = Path.Combine(root, "new.txt"), extra = Path.Combine(root, "extra.txt");
+                File.WriteAllText(added, "");
+                File.WriteAllText(extra, "");
+                DataObject Files(params string[] paths) => new(DataFormats.FileDrop, paths);
+                dock.Strip.ScrollToLeftEnd();
+                dock.UpdateLayout();
+                Check(dock.AcceptDrop(Files(added), DragDropEffects.Link, 2) == DragDropEffects.Link &&
+                    store.Load()[0] == added, "desktop insert at start");
+                dock.UpdateLayout();
+                Check(dock.AcceptDrop(Files(extra), DragDropEffects.Link, 55) == DragDropEffects.Link &&
+                    store.Load().Take(2).SequenceEqual([added, extra]) && ((Tile)dock.Apps.Children[1]).ItemPath == extra,
+                    "desktop insert between icons persists");
                 Check(new PinOverlay(store).Groups.Length == 0 && dock.Apps.Children.Contains(tile), "ungroup");
                 Check(await Task.Run(() => signal.WaitOne(5000)), "launch shortcut with arguments");
                 Check(File.ReadAllBytes(link).SequenceEqual(original) && File.ReadAllText(document) == "unchanged" && Directory.Exists(folder), "originals unchanged");

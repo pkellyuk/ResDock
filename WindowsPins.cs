@@ -98,6 +98,28 @@ internal sealed class WindowsPins(Func<byte[]?>? readFavorites = null)
         finally { Release(item); Release(folder); }
     }
 
+    // Resolve only the executable for metrics. Keep the original link for launching.
+    internal static Dictionary<string, string> MeterTargets(string[] links)
+    {
+        var targets = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (links.Length == 0) return targets;
+        object? shell = null;
+        try
+        {
+            shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application", true)!);
+            if (shell != null)
+                foreach (var link in links)
+                {
+                    var target = Resolve(shell, link).Key.Split('|', 2)[0];
+                    if (Pins.IsApp(target)) targets[link] = target;
+                }
+        }
+        catch (Exception e) when (e is COMException or IOException or UnauthorizedAccessException or ArgumentException
+            or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { }
+        finally { Release(shell); }
+        return targets;
+    }
+
     internal static byte[]? ReadFavorites()
     {
         using var key = Registry.CurrentUser.OpenSubKey(RegistryPath, writable: false);

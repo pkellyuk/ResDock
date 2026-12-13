@@ -6,6 +6,7 @@ namespace ResDock;
 internal partial class GroupPopup : Window
 {
     LeftClickObserver? clicks;
+    internal Action? DragCancel { get; set; }
     string saved;
     readonly Func<string, bool> rename;
 
@@ -34,7 +35,8 @@ internal partial class GroupPopup : Window
             if (e.Key == Key.Escape)
             {
                 e.Handled = true;
-                if (!Heading.IsKeyboardFocused) Close();
+                if (DragCancel != null) DragCancel();
+                else if (!Heading.IsKeyboardFocused) Close();
                 else { Heading.Text = saved; Icons.Focus(); }
             }
             else if (e.Key == Key.Enter && Heading.IsKeyboardFocused)

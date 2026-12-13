@@ -134,7 +134,10 @@ internal sealed class PinOverlay
             var names = new Dictionary<string, string>(cmp);
             foreach (var group in groups ?? Groups)
             {
-                var name = group.Select(GroupName).FirstOrDefault(n => n.Length > 0);
+                // A single transferred member must not bring its old group's name along.
+                var name = group.Select(p => Groups.FirstOrDefault(g => g.Contains(p, cmp)))
+                    .OfType<string[]>().Distinct().Where(g => g.Intersect(group, cmp).Take(2).Count() == 2)
+                    .Select(g => GroupName(g[0])).FirstOrDefault(n => n.Length > 0);
                 if (name != null) names[group[0]] = name;
             }
             SaveLayout(new(order, hidden.ToArray(), groups ?? Groups, names));

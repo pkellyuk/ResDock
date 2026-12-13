@@ -18,6 +18,8 @@ internal sealed class Pins
 
     public static bool IsApp(string path) => Desktop.IsPackage(path) || path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
 
+    internal static bool CanMeasure(string path) => IsApp(path) || path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase);
+
     public static string Label(string path)
     {
         var extension = Path.GetExtension(path).ToLowerInvariant();
@@ -135,13 +137,14 @@ public partial class DockWindow
         PreviewDrop += (_, e) =>
         {
             e.Handled = true;
-            e.Effects = AcceptDrop(e.Data, e.AllowedEffects);
+            e.Effects = AcceptDrop(e.Data, e.AllowedEffects, e.GetPosition(Strip).X);
         };
     }
 
     void HideNotice()
     {
         dismiss.Stop();
+        DragLayer.Children.Remove(marker);
         dropNotice.IsOpen = false;
         Surface.SetResourceReference(Border.BorderBrushProperty, "DockRim");
     }
@@ -153,11 +156,40 @@ public partial class DockWindow
         dismiss.Stop();
         bool valid = e.Effects != DragDropEffects.None;
         Surface.SetResourceReference(Border.BorderBrushProperty, valid ? "DockCpu" : "DockRim");
+        var (target, side) = Insertion(e.GetPosition(Strip).X);
+        ShowMarker(valid ? target : null, side);
         notice.Text = valid ? "Release to pin to ResDock" : "Drag files, folders or shortcuts from Explorer";
         dropNotice.IsOpen = true;
     }
 
-    internal DragDropEffects AcceptDrop(IDataObject data, DragDropEffects allowed)
+    // A desktop drop always inserts between visible blocks, never inside a group.
+    (Tile? target, int side) Insertion(double x)
+    {
+        Tile? last = null;
+        foreach (Tile tile in Apps.Children)
+        {
+            if (x < tile.TranslatePoint(new Point(tile.ActualWidth / 2, 0), Strip).X)
+                return (tile, -1);
+            last = tile;
+        }
+        return (last, 1);
+    }
+
+    bool InsertPins(List<string> added, double? x)
+    {
+        if (x == null || Apps.Children.Count == 0) return Edit(p => p.AddRange(added));
+        var (target, side) = Insertion(x.Value);
+        var blocks = CurrentBlocks();
+        int index = side < 0 ? blocks.FindIndex(b => b[0] == target) : blocks.Count;
+        // Dropping an already running app also pins it. Remove its old session slot.
+        var incoming = added.ToHashSet(comparer);
+        IEnumerable<string> Paths(IEnumerable<Tile[]> items) =>
+            items.SelectMany(b => b).Select(t => t.ItemPath).Where(p => !incoming.Contains(p));
+        var order = Paths(blocks.Take(index)).Concat(added).Concat(Paths(blocks.Skip(index))).ToArray();
+        return SaveOrder(order, pins.Concat(added).ToHashSet(comparer), overlay.Groups);
+    }
+
+    internal DragDropEffects AcceptDrop(IDataObject data, DragDropEffects allowed, double? x = null)
     {
         HideNotice();
         var effect = Pins.Effect(data, allowed);
@@ -165,7 +197,7 @@ public partial class DockWindow
         {
             var batch = effect == DragDropEffects.None ? new Pins.Batch([], 0, 1) : Pins.ReadDrop(data, pins);
             if (batch.Added.Count == 0) effect = DragDropEffects.None;
-            else if (!Edit(p => p.AddRange(batch.Added))) return DragDropEffects.None;
+            else if (!InsertPins(batch.Added, x)) return DragDropEffects.None;
             else if (Latest != null)
             {
                 var last = Apps.Children.Cast<Tile>().FirstOrDefault(t => t.ItemPath.Equals(batch.Added[^1], StringComparison.OrdinalIgnoreCase));

@@ -1,4 +1,4 @@
-#define Version "0.3.1"
+#define Version "0.4.0"
 [Setup]
 AppId=ResDock
 AppName=ResDock

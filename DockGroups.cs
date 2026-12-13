@@ -40,9 +40,10 @@ partial class Tile
         string name = (title.Length == 0 ? "Group" : title) + " · " + string.Join(", ", members.Select(t => t.Label));
         AutomationProperties.SetName(this, name);
         ToolTip = null;
-        var grid = new UniformGrid { Rows = 2, Columns = 2, Width = 38, Height = 38 };
-        foreach (var t in members.Take(4)) grid.Children.Add(t.Mini(17));
-        var frame = new Border { CornerRadius = new(11), Padding = new(4), Child = grid };
+        var grid = new UniformGrid { Rows = 2, Columns = 2, Width = 44, Height = 44 };
+        foreach (var t in members.Take(4))
+            grid.Children.Add(new StackPanel { Children = { t.Mini(16), t.GroupMeters(compact: true) } });
+        var frame = new Border { CornerRadius = new(11), Padding = new(3), Child = grid };
         frame.SetResourceReference(BackgroundProperty, "DockTrack");
         Content = frame;
     }
@@ -152,7 +153,7 @@ public partial class DockWindow
             var label = new TextBlock { Text = member.Label, MaxWidth = 84, TextTrimming = TextTrimming.CharacterEllipsis,
                 HorizontalAlignment = HorizontalAlignment.Center, Margin = new(0, 5, 0, 0), FontSize = 12 };
             var button = new Button { Width = 92, Height = 76, Style = (Style)FindResource(typeof(Button)),
-                ToolTip = member.Label, Content = new StackPanel { Children = { member.Mini(36), label } } };
+                ToolTip = member.Label, Content = new StackPanel { Children = { member.Mini(36), member.GroupMeters(), label } } };
             AutomationProperties.SetName(button, member.Label);
             button.Click += (_, _) =>
             {
@@ -166,6 +167,11 @@ public partial class DockWindow
                 menu.Close();
                 AppMenu(member, owner);
             };
+            EnableMemberDrag(menu, button, member, () => owner, next =>
+            {
+                owner = next;
+                if (previewGroup == menu) previewOwner = next;
+            });
             grid.Children.Add(button);
         }
         var anchor = owner.PointToScreen(new Point(owner.ActualWidth / 2, 0));
@@ -246,7 +252,7 @@ public partial class DockWindow
         SaveBlocks(blocks);
     }
 
-    void SaveBlocks(List<Tile[]> blocks)
+    bool SaveBlocks(List<Tile[]> blocks)
     {
         var order = blocks.SelectMany(b => b).Select(t => t.ItemPath).ToArray();
         var groups = blocks.Where(b => b.Length > 1).Select(b => b.Select(t => t.ItemPath).ToArray()).ToList();
@@ -260,9 +266,15 @@ public partial class DockWindow
             if (match >= 0) groups[match] = [..groups[match], ..absent];
             else if (old.Count(pinned.Contains) <= 1) groups.Add(old);
         }
+        return SaveOrder(order, pinned, groups.ToArray());
+    }
+
+    bool SaveOrder(string[] order, HashSet<string> pinned, string[][] groups)
+    {
         var previous = sessionOrder;
         sessionOrder = order;
-        if (!Edit(p => { p.Clear(); p.AddRange(order.Where(pinned.Contains)); }, groups.ToArray()))
-            sessionOrder = previous;
+        if (Edit(p => { p.Clear(); p.AddRange(order.Where(pinned.Contains)); }, groups)) return true;
+        sessionOrder = previous;
+        return false;
     }
 }

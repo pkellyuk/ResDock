@@ -28,7 +28,7 @@
      </ControlTemplate>
     </TextBox.Template>
    </TextBox>
-   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" MaxHeight="380">
+   <ScrollViewer x:Name="MemberScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" MaxHeight="380">
     <UniformGrid x:Name="Icons" Focusable="True" FocusVisualStyle="{x:Null}"/>
    </ScrollViewer>
   </DockPanel>

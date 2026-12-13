@@ -140,12 +140,21 @@ static partial class Desktop
 class Sampler
 {
     readonly Dictionary<(int, long), TimeSpan> previous = [];
-    long last;
+    long last, refreshLinks;
+    string[] linkPaths = [];
+    Dictionary<string, string> targets = [];
     public static double Percent(double seconds, double elapsed, int cores) =>
         Math.Clamp(100 * seconds / (elapsed * cores), 0, 100);
 
     public Snapshot Read(string[] pins)
     {
+        var links = pins.Where(p => p.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (!links.SequenceEqual(linkPaths) || Environment.TickCount64 >= refreshLinks)
+        {
+            targets = WindowsPins.MeterTargets(links);
+            linkPaths = links;
+            refreshLinks = Environment.TickCount64 + 30000;
+        }
         var windows = Desktop.Enumerate();
         var comparer = StringComparer.OrdinalIgnoreCase;
         // A packaged desktop app may own its HWND directly. Use its package
@@ -160,7 +169,7 @@ class Sampler
                     windows[i] = w with { Path = id };
             }
         }
-        var paths = pins.Concat(windows.Select(w => w.Path)).ToHashSet(comparer);
+        var paths = pins.Where(Pins.IsApp).Concat(targets.Values).Concat(windows.Select(w => w.Path)).ToHashSet(comparer);
         bool packages = paths.Any(Desktop.IsPackage);
         var names = paths.Select(Path.GetFileNameWithoutExtension).ToHashSet(comparer);
         var now = Stopwatch.GetTimestamp();
@@ -196,6 +205,8 @@ class Sampler
                 { }
         }
         foreach (var key in previous.Keys.Where(k => !live.Contains(k)).ToArray()) previous.Remove(key);
+        foreach (var (link, target) in targets)
+            if (stats.TryGetValue(target, out var usage)) stats[link] = usage;
         return new(windows, stats, Desktop.TotalRam());
     }
 }

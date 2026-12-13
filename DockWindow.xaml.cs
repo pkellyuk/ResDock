@@ -4,6 +4,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Data;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -15,7 +16,8 @@ partial class Tile : Button
     public readonly string ItemPath;
     public readonly string Label;
     public List<AppWindow> Windows = [];
-    readonly Border cpu = new(), memory = new();
+    readonly Border cpu = new() { Width = 0 }, memory = new() { Width = 0 };
+    readonly StackPanel meters = new() { Visibility = Visibility.Hidden };
     readonly TextBlock detail = new() { Margin = new(0, 4, 0, 0) };
     readonly ToolTip tip = new();
     readonly TextBlock badge = new() { FontSize = 10, FontWeight = FontWeights.Bold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center };
@@ -40,10 +42,11 @@ partial class Tile : Button
         if ((packageIcon ?? Desktop.Icon(shortcut ?? path)) is ImageSource icon)
             stack.Children.Add(new Image { Source = icon, Width = 36, Height = 36, Margin = new(0, 1, 0, 4) });
         else stack.Children.Add(new TextBlock { Text = Label[..1], FontSize = 24, Height = 41, HorizontalAlignment = HorizontalAlignment.Center });
-        if (app)
+        if (Pins.CanMeasure(path))
         {
-            stack.Children.Add(Meter(cpu, "DockCpu"));
-            stack.Children.Add(Meter(memory, "DockMemory"));
+            meters.Children.Add(Meter(cpu, "DockCpu"));
+            meters.Children.Add(Meter(memory, "DockMemory"));
+            stack.Children.Add(meters);
         }
         var grid = new Grid { Width = 52, Children = { stack } };
         grid.Children.Add(new Border
@@ -80,8 +83,33 @@ partial class Tile : Button
         return track;
     }
 
+    // Each presentation has its own visuals but follows the same live readings.
+    internal StackPanel GroupMeters(bool compact = false)
+    {
+        var panel = new StackPanel();
+        if (compact) panel.LayoutTransform = new ScaleTransform(.5, .5);
+        panel.SetBinding(VisibilityProperty, new Binding(nameof(Visibility)) { Source = meters });
+        foreach (var (source, color) in new[] { (cpu, "DockCpu"), (memory, "DockMemory") })
+        {
+            var fill = new Border();
+            fill.SetBinding(WidthProperty, new Binding(nameof(Width)) { Source = source });
+            panel.Children.Add(Meter(fill, color));
+        }
+        return panel;
+    }
+
+    internal void UpdateMeters(Snapshot snapshot)
+    {
+        var u = snapshot.Stats.GetValueOrDefault(ItemPath);
+        // Reserve the same space when stopped so the icons stay aligned.
+        meters.Visibility = u is { Count: > 0 } ? Visibility.Visible : Visibility.Hidden;
+        cpu.Width = u?.Cpu is double c ? 34 * Math.Sqrt(Math.Clamp(c / 100, 0, 1)) : 0;
+        memory.Width = u != null && snapshot.Ram > 0 ? 34 * Math.Sqrt(Math.Clamp((double)u.Bytes / snapshot.Ram, 0, 1)) : 0;
+    }
+
     public void Update(Snapshot snapshot, nint foreground)
     {
+        UpdateMeters(snapshot);
         if (!Pins.IsApp(ItemPath))
         {
             detail.Text = ItemPath;
@@ -100,8 +128,6 @@ partial class Tile : Button
             $"CPU  {u.Cpu?.ToString("0.0") ?? "…"}%    RAM  {u.Bytes / 1048576d:N0} MiB\n{u.Count} {(u.Count == 1 ? "process" : "processes")}  ·  {Windows.Count} {(Windows.Count == 1 ? "window" : "windows")}";
         detail.Text = usage;
         AutomationProperties.SetHelpText(this, usage);
-        cpu.Width = u?.Cpu is double c ? 34 * Math.Sqrt(Math.Clamp(c / 100, 0, 1)) : 0;
-        memory.Width = u != null && snapshot.Ram > 0 ? 34 * Math.Sqrt(Math.Clamp((double)u.Bytes / snapshot.Ram, 0, 1)) : 0;
         Opacity = Windows.Count == 0 ? .78 : 1;
     }
 }
@@ -172,8 +198,14 @@ public partial class DockWindow : Window
             if (options.FollowAccent && options.Theme == "Blue") RefreshTheme();
             Time.Text = DateTime.Now.ToString("HH:mm");
             Date.Text = DateTime.Now.ToString("ddd d MMM");
-            var saved = pins.Where(Pins.IsApp).ToArray();
+            var saved = pins.Where(Pins.CanMeasure).ToArray();
             var sample = await Task.Run(() => sampler.Read(saved));
+            if (openGroups > 0)
+            {
+                // Keep the popup and drag targets stable while sampling.
+                foreach (var tile in tiles.Values) tile.UpdateMeters(sample);
+                return;
+            }
             if (openMenus != 0 || dragging != null) return;
             Latest = sample;
             RenderApps(Latest);

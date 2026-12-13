@@ -99,8 +99,18 @@ public partial class DockWindow
         Canvas.SetTop(ghost, Math.Clamp(point.Y - 43, -12, 8));
         var (target, side) = Destination(Mouse.GetPosition(Strip));
         ghost.Opacity = target != null && side == 0 ? .8 : 1;
+        ShowMarker(target, side);
+    }
+
+    void ShowMarker(Tile? target, int side)
+    {
         marker.Visibility = target == null ? Visibility.Hidden : Visibility.Visible;
         if (target == null) return;
+        if (!DragLayer.Children.Contains(marker))
+        {
+            marker.SetResourceReference(Border.BorderBrushProperty, "DockAccent");
+            DragLayer.Children.Add(marker);
+        }
         var origin = target.TranslatePoint(new(), DragLayer);
         marker.Width = side == 0 ? target.ActualWidth - 4 : 4;
         marker.Height = target.ActualHeight - 6;

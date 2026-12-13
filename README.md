@@ -53,13 +53,15 @@ Drag an app, file, folder or group left or right. The icon follows the pointer. 
 
 Click a group to open its grid. Click **Unnamed group** or the current name above the icons to edit it. Press Enter or click away to save, or press Escape to cancel. Clear the title to reset it. Click a member to launch or switch to it, or right-click it for app actions. Right-click the group itself to move a member out or ungroup everything.
 
+Drag a member onto another grid position to reorder it. Drag it down to the insertion line on the dock to move it out, or onto the highlighted center of another group to transfer it. A group with only one member left becomes a regular icon.
+
 Grouping a running app pins it to ResDock. Moving an unpinned app only changes its position for the current session. Pinned order and groups survive restart. Windows taskbar pins stay unchanged.
 
 ## Drag items onto the dock
 
-Drag one or more desktop or File Explorer items anywhere onto ResDock. A turquoise outline and “Release to pin” prompt indicate a supported drag. Release to append pins in drop order. The confirmation counts added, duplicate and unavailable items. No item opens during the drop. Right-click a pin to move it left or right or unpin it.
+Drag one or more desktop or File Explorer items anywhere onto ResDock. A turquoise outline and “Release to pin” prompt indicate a supported drag. Release at the insertion line to place the new pins together in drop order. The confirmation counts added, duplicate and unavailable items. No item opens during the drop. Right-click a pin to move it left or right or unpin it.
 
-- Drop an EXE for app switching and meters. Drop a shortcut (.lnk or .url), document or folder for a dedicated launcher with its Windows shell icon. Clicking opens the original with Windows. A .lnk keeps its arguments, working directory and custom icon. Its running app can appear separately with live meters.
+- Drop an EXE for app switching and meters. Drop a shortcut (.lnk or .url), document or folder for a dedicated launcher with its Windows shell icon. Clicking opens the original with Windows. A .lnk keeps its arguments, working directory and custom icon. When a shortcut resolves to an executable, it shows the target’s aggregate usage. Its running app can also appear separately.
 - Pins reference original paths. Moving or deleting the original can break a pin. Unpinning never deletes the original. Different shortcuts to the same target are independent. Repeated paths ignore case and trailing directory separators.
 - Only filesystem drops with Link or Copy available are accepted. ResDock never requests Move. Text, virtual desktop objects such as Recycle Bin, and attachments without a local path are unsupported. Run at the same privilege level as Explorer. Slow network or cloud paths can delay validation or icon loading.
 - Existing pins.txt entries keep their order. No migration is required.
@@ -73,7 +75,7 @@ Click outside a menu once to dismiss it, including on the desktop. Escape closes
 - The monitor with a cyan pulse on the right opens Windows Task Manager (Ctrl+Shift+Esc).
 - Right-click a running app and choose **Close window**. For multiple windows, choose **Close — window title** to close just that window. The app handles save prompts and cancellation. Apps that minimize to the tray can keep running. Windows can block requests to elevated apps.
 - Right-click an app for its windows, launch, pin, unpin and move left/right commands. Middle-click requests another launch. Apps decide whether to create a new window.
-- Hover for aggregate figures. Cyan shows CPU across logical processors and violet shows working set as a fraction of physical RAM. Both lengths use square-root scaling so small readings stay visible. The tooltip gives actual CPU percent and MiB. Sampling runs about every 1.5 seconds. CPU needs two samples.
+- CPU and memory bars appear only for detected running processes, including background apps. The same bars appear beneath each visible app in the group preview and open group. Hover over an app on the dock for aggregate figures. Cyan shows CPU across logical processors and violet shows working set as a fraction of physical RAM. Both lengths use square-root scaling so small readings stay visible. The tooltip gives actual CPU percent and MiB. Sampling runs about every 1.5 seconds. CPU needs two samples.
 - The chevron opens Explorer's native hidden icons. Right-click it to focus the full notification area with Win+B, then use arrow keys. Visible tray icons remain on the native bar.
 - The ⋮ menu includes Show desktop (Win+D), Widgets (Win+W), notification area focus and exit.
 
@@ -121,7 +123,7 @@ Run the following with the Release build. It uses a temporary pin list, files, a
 Get-Content "$env:TEMP\ResDock-drop-test.txt"
 ~~~
 
-The test covers mixed batches, unsupported data, move-only refusal, path deduplication, reload, icons, rendering, shortcut launch, no launch on drop and original contents. A physical Explorer drag, the drag cursor, file associations and cloud-backed items still need manual verification.
+The test covers group reordering and transfers, cross-window drop targets, desktop insertion positions, mixed batches, unsupported data, move-only refusal, path deduplication, reload, icons, rendering, shortcut launch, no launch on drop and original contents. A physical Explorer drag, the drag cursor, file associations and cloud-backed items still need manual verification.
 
 ### Settings and recovery checks
 
@@ -159,7 +161,7 @@ On the test display, existing and newly maximized frames reached pixel 2160 duri
 With the .NET 10 SDK and Inno Setup 6 installed, run these commands in PowerShell from the repository root. Keep the publish version aligned with the Version define in ResDock.iss.
 
 ```powershell
-dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=0.3.1 -o bin\setup\payload
+dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=0.4.0 -o bin\setup\payload
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" ResDock.iss
 ```
 
