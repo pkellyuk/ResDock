@@ -16,6 +16,7 @@ Use **⋮ → Dock settings…** or run the launcher again to open settings even
 
 | Setting | Behavior |
 | --- | --- |
+| Open groups on hover | On by default. Pause over a group to preview it. Move away from the icon and popup to close it, or click the group icon to keep it open. |
 | Sync Windows taskbar pins | On by default. Save to apply. Turn off to remove the Windows layer while keeping manual pins and running apps. |
 | Theme | Blue (original), Dark, Light or Glass. The dock previews each selection immediately. With Blue selected, enable **Use Windows accent color with Blue** to tint the surface, Start symbol, badge and selection using the current Windows accent. This is off by default and updates on the next sampling cycle. Glass uses translucent tinted layers and a highlight, with no backdrop capture or live blur. |
 | Start height reduction | Subtract 0–68 device-independent pixels from the usual height while Start or Search is open. Defaults to 20, with a minimum resulting height of 40. Choose zero to disable shrinking. |
@@ -40,11 +41,19 @@ Prefer **⋮ → Exit ResDock**. Ending both processes together, killing the hel
 
 ResDock reads Explorer's taskbar list at startup and checks for changes roughly every 1.5 seconds, including while the taskbar is hidden. **Pin to taskbar** from Start, Explorer or another app works once Explorer records the change. Open menus defer updates. ResDock never edits Windows pins.
 
-Manual pins come first. Additional Windows pins follow Explorer's order until you use **Move left** or **Move right**. New imports then append. Matching paths, shortcut targets and packaged app identities are merged where possible. Shortcuts launch through the original link to retain arguments. Different profiles or arguments can produce separate entries.
+Manual pins come first. Additional Windows pins follow Explorer's order until you rearrange icons. New imports then append. Matching paths, shortcut targets and packaged app identities are merged where possible. Shortcuts launch through the original link to retain arguments. Different profiles or arguments can produce separate entries.
 
-**Hide Windows pin in ResDock** hides an import locally. ResDock remembers order and exclusions in %LOCALAPPDATA%\ResDock\windows-pins.json. A Windows unpin removes only the import. A later re-pin returns it if ResDock observed the removal. Running apps remain visible. To clear local order and exclusions, close ResDock and remove only windows-pins.json.
+**Hide Windows pin in ResDock** hides an import locally. ResDock remembers order, groups and exclusions in %LOCALAPPDATA%\ResDock\windows-pins.json. A Windows unpin removes only the import. A later re-pin returns it if ResDock observed the removal. Running apps remain visible. To clear local order, groups and exclusions, close ResDock and remove only windows-pins.json.
 
 Explorer's Taskband Favorites format is undocumented and may change. Missing or malformed data leaves the last valid list in place for the session. Unrecognized shell items can be skipped. Broken shortcuts may appear but fail to launch. Link metadata is refreshed about every 30 seconds.
+
+## Arrange icons and create groups
+
+Drag an app, file, folder or group left or right. The icon follows the pointer. Release at the vertical line to insert it between icons, or over the highlighted center of another icon to group them. Drop onto an existing group to add to it. Hold near either end of a crowded strip to scroll. Release outside the strip to cancel.
+
+Click a group to open its grid. Click **Unnamed group** or the current name above the icons to edit it. Press Enter or click away to save, or press Escape to cancel. Clear the title to reset it. Click a member to launch or switch to it, or right-click it for app actions. Right-click the group itself to move a member out or ungroup everything.
+
+Grouping a running app pins it to ResDock. Moving an unpinned app only changes its position for the current session. Pinned order and groups survive restart. Windows taskbar pins stay unchanged.
 
 ## Drag items onto the dock
 
@@ -99,7 +108,7 @@ Tested on Windows 11 build 26300, English Explorer, 3840 × 2160 at 175% scaling
 
 ### Pin sync and menus
 
-Run the Release executable with --pin-test. It checks isolated pin lists and settings, simulated additions, removals, deduplication, order and exclusions across reloads, then compares a read-only snapshot of Explorer pins with manual pins. The local report in %TEMP%\ResDock-pins-test.txt includes app labels. It never changes Windows pins.
+Run the Release executable with --pin-test. It checks isolated pin lists and settings, simulated additions, removals, deduplication, order, groups and exclusions across reloads, then compares a read-only snapshot of Explorer pins with manual pins. The local report in %TEMP%\ResDock-pins-test.txt includes app labels. It never changes Windows pins.
 
 At 175% scaling, verify that moving from a tile into its menu and waiting through a refresh leaves the popup bounds unchanged. Check dismissal with a single click on blank desktop space and Escape while Explorer has focus. Use disposable windows when checking commands and submenus.
 
@@ -150,7 +159,7 @@ On the test display, existing and newly maximized frames reached pixel 2160 duri
 With the .NET 10 SDK and Inno Setup 6 installed, run these commands in PowerShell from the repository root. Keep the publish version aligned with the Version define in ResDock.iss.
 
 ```powershell
-dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=0.2.0 -o bin\setup\payload
+dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=0.3.0 -o bin\setup\payload
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" ResDock.iss
 ```
 

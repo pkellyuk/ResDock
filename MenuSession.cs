@@ -12,18 +12,12 @@ internal sealed class MenuSession
     readonly ContextMenu menu;
     readonly HwndSource source;
     readonly Desktop.PixelRect anchor;
-    readonly MouseProc callback;
-    nint hook;
+    readonly LeftClickObserver clicks;
     const int EscapeId = 0x5244;
     readonly bool escape;
     [DllImport("user32")] static extern bool RegisterHotKey(nint hwnd, int id, uint modifiers, uint key);
     [DllImport("user32")] static extern bool UnregisterHotKey(nint hwnd, int id);
 
-    delegate nint MouseProc(int code, nint message, nint data);
-    [DllImport("user32")] static extern nint SetWindowsHookExW(int id, MouseProc proc, nint module, uint thread);
-    [DllImport("user32")] static extern bool UnhookWindowsHookEx(nint hook);
-    [DllImport("user32")] static extern nint CallNextHookEx(nint hook, int code, nint message, nint data);
-    [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern nint GetModuleHandle(string? name);
     [StructLayout(LayoutKind.Sequential)]
     struct WindowPos
     {
@@ -48,8 +42,11 @@ internal sealed class MenuSession
         // A nonactivating dock leaves keyboard focus with the desktop or app.
         // Reserve only plain Escape for this popup's lifetime.
         escape = RegisterHotKey(source.Handle, EscapeId, 0x4000, 0x1B);
-        callback = Observe;
-        hook = SetWindowsHookExW(14, callback, GetModuleHandle(null), 0);
+        clicks = new LeftClickObserver((x, y) =>
+        {
+            if (menu.IsOpen && !Inside(menu, x, y))
+                menu.Dispatcher.InvokeAsync(() => menu.IsOpen = false, System.Windows.Threading.DispatcherPriority.Input);
+        });
         menu.Closed += Closed;
         source.Disposed += Closed;
     }
@@ -58,7 +55,7 @@ internal sealed class MenuSession
     {
         menu.Closed -= Closed;
         source.Disposed -= Closed;
-        if (hook != 0) { UnhookWindowsHookEx(hook); hook = 0; }
+        clicks.Dispose();
         if (!source.IsDisposed)
         {
             if (escape) UnregisterHotKey(source.Handle, EscapeId);
@@ -120,18 +117,34 @@ internal sealed class MenuSession
                 return true;
         return false;
     }
-
-    nint Observe(int code, nint message, nint data)
-    {
-        // No logging, input consumption or replay. Queue cleanup outside
-        // the native callback, scoped to this specific popup.
-        if (code >= 0 && message == 0x0201 && menu.IsOpen) // WM_LBUTTONDOWN
-        {
-            int x = Marshal.ReadInt32(data), y = Marshal.ReadInt32(data, 4);
-            if (!Inside(menu, x, y))
-                menu.Dispatcher.InvokeAsync(() => menu.IsOpen = false, System.Windows.Threading.DispatcherPriority.Input);
-        }
-        return CallNextHookEx(0, code, message, data);
-    }
 }
 
+// Scoped to the open popup. Never consume, store or replay mouse input.
+internal sealed class LeftClickObserver : IDisposable
+{
+    delegate nint MouseProc(int code, nint message, nint data);
+    [DllImport("user32")] static extern nint SetWindowsHookExW(int id, MouseProc proc, nint module, uint thread);
+    [DllImport("user32")] static extern bool UnhookWindowsHookEx(nint hook);
+    [DllImport("user32")] static extern nint CallNextHookEx(nint hook, int code, nint message, nint data);
+    [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern nint GetModuleHandle(string? name);
+
+    readonly MouseProc callback;
+    nint hook;
+
+    internal LeftClickObserver(Action<int, int> onDown)
+    {
+        callback = (code, message, data) =>
+        {
+            if (code >= 0 && message == 0x0201) // WM_LBUTTONDOWN
+                onDown(Marshal.ReadInt32(data), Marshal.ReadInt32(data, 4));
+            return CallNextHookEx(0, code, message, data);
+        };
+        hook = SetWindowsHookExW(14, callback, GetModuleHandle(null), 0);
+    }
+
+    public void Dispose()
+    {
+        if (hook != 0) UnhookWindowsHookEx(hook);
+        hook = 0;
+    }
+}

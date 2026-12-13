@@ -8,7 +8,7 @@ using System.Windows.Threading;
 
 namespace ResDock;
 
-internal record DockOptions(bool Dodge = false, bool StayOnTop = true, bool ScreenEdge = false, int Gap = 12, int Height = 76, bool HideTaskbar = false, int StartReduction = 20, string Theme = "Blue", bool FollowAccent = false, bool SyncWindowsPins = true)
+internal record DockOptions(bool Dodge = false, bool StayOnTop = true, bool ScreenEdge = false, int Gap = 12, int Height = 76, bool HideTaskbar = false, int StartReduction = 20, string Theme = "Blue", bool FollowAccent = false, bool SyncWindowsPins = true, bool HoverGroups = true)
 {
     public DockOptions Validated() => this with
     {
@@ -139,7 +139,8 @@ public partial class DockWindow
     DockOptions options = new();
     DodgeState dodge = new();
     SettingsWindow? settings;
-    int openMenus;
+    int openMenus, openGroups;
+    bool KeepDockAbove => openGroups > 0 || options.StayOnTop || (options.Dodge && dodge.Revealing);
     internal Rect Footprint => new(Surface.PointToScreen(new Point(0, 0)), Surface.PointToScreen(new Point(Surface.ActualWidth, Surface.ActualHeight)));
 
     void RefreshTheme()
@@ -158,7 +159,7 @@ public partial class DockWindow
         options = value.Validated();
         RefreshTheme();
         dodge = new();
-        Topmost = options.StayOnTop;
+        Topmost = KeepDockAbove;
         Opacity = 1;
         Position();
         dodgeTimer.Start();
@@ -229,6 +230,7 @@ public partial class DockWindow
     {
         if (!IsLoaded) return;
         UpdatePanel();
+        CheckGroupHover();
         if (!options.Dodge) return;
         var rect = Footprint;
         var pointer = Desktop.Pointer();
@@ -246,8 +248,7 @@ public partial class DockWindow
     {
         bool busy = panelBottom != null || openMenus > 0 || settings != null || dropNotice.IsOpen || trayBusy || IsMouseCaptureWithin;
         dodge.Update(now, blocked, edge, near, busy);
-        bool elevate = options.StayOnTop || dodge.Revealing;
-        if (Topmost != elevate) Topmost = elevate;
+        if (Topmost != KeepDockAbove) Topmost = KeepDockAbove;
         // A fully transparent layered WPF window passes pointer input to the app below.
         Opacity = dodge.Hidden ? 0 : 1;
     }

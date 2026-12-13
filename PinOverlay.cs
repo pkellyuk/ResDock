@@ -4,7 +4,25 @@ namespace ResDock;
 // Windows pins form a separate layer. Automatic updates never write pins.txt.
 internal sealed class PinOverlay
 {
-    internal record Layout(string[] Order, string[] Hidden);
+    internal record Layout(string[] Order, string[] Hidden, string[][]? Groups = null,
+        Dictionary<string, string>? Names = null);
+
+    internal string GroupName(string member)
+    {
+        var group = Groups.FirstOrDefault(g => g.Contains(member, cmp));
+        return group == null ? "" : layout.Names?.GetValueOrDefault(group[0]) ?? "";
+    }
+
+    internal void Rename(string member, string name)
+    {
+        var group = Groups.First(g => g.Contains(member, cmp));
+        var names = new Dictionary<string, string>(layout.Names ?? [], cmp);
+        if (name.Length == 0) names.Remove(group[0]);
+        else names[group[0]] = name;
+        SaveLayout(layout with { Names = names });
+    }
+
+    internal string[][] Groups => layout.Groups ?? [];
     readonly string layoutFile;
     readonly Pins store;
     readonly StringComparer cmp = StringComparer.OrdinalIgnoreCase;
@@ -25,7 +43,9 @@ internal sealed class PinOverlay
         try
         {
             if (File.Exists(layoutFile) && JsonSerializer.Deserialize<Layout>(File.ReadAllText(layoutFile))
-                is { Order: not null, Hidden: not null } saved) layout = saved;
+                is { Order: not null, Hidden: not null } saved)
+                layout = saved with { Groups = saved.Groups?.Where(g => g is { Length: > 1 } &&
+                    g.All(p => !string.IsNullOrWhiteSpace(p))).ToArray() };
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { }
         Visible.AddRange(Manual);
@@ -88,7 +108,7 @@ internal sealed class PinOverlay
         layout = next;
     }
 
-    internal void Edit(List<string> next)
+    internal void Edit(List<string> next, string[][]? groups = null)
     {
         var manual = next.Where(p => !imports.ContainsKey(p)).ToList();
         var hidden = layout.Hidden.ToHashSet(cmp);
@@ -100,10 +120,25 @@ internal sealed class PinOverlay
         }
         foreach (var added in next.Except(Visible, cmp)) hidden.Remove(Key(added));
         bool moved = next.Count == Visible.Count && !Visible.SequenceEqual(next, cmp);
-        var order = moved || layout.Order.Length > 0 ? next.ToArray() : layout.Order;
+        var order = groups != null || moved || layout.Order.Length > 0 ? next.ToArray() : layout.Order;
         var previous = layout;
         bool changed = !previous.Order.SequenceEqual(order, cmp) || !hidden.SetEquals(previous.Hidden);
-        if (changed) SaveLayout(new(order, hidden.ToArray()));
+        var removedPaths = Visible.Except(next, cmp).ToHashSet(cmp);
+        if (groups == null && removedPaths.Count > 0)
+            groups = Groups.Select(g => g.Where(p => !removedPaths.Contains(p)).ToArray())
+                .Where(g => g.Length > 1).ToArray();
+        changed |= groups != null;
+        if (changed)
+        {
+            // Carry a name through reordering, merging and removal of the first member.
+            var names = new Dictionary<string, string>(cmp);
+            foreach (var group in groups ?? Groups)
+            {
+                var name = group.Select(GroupName).FirstOrDefault(n => n.Length > 0);
+                if (name != null) names[group[0]] = name;
+            }
+            SaveLayout(new(order, hidden.ToArray(), groups ?? Groups, names));
+        }
         try
         {
             if (!Manual.SequenceEqual(manual, cmp)) store.Save(manual);
@@ -132,13 +167,13 @@ public partial class DockWindow
 
     async void PollPins()
     {
-        if (windowsPins == null || !overlay.Enabled || readingPins || openMenus != 0) return;
+        if (windowsPins == null || !overlay.Enabled || readingPins || openMenus != 0 || dragging != null) return;
         readingPins = true;
         try
         {
             var manual = overlay.Manual.ToArray();
             var result = await Task.Run(() => windowsPins.Read(manual));
-            if (result == null || result == applied || !IsLoaded || !overlay.Enabled || openMenus != 0 ||
+            if (result == null || result == applied || !IsLoaded || !overlay.Enabled || openMenus != 0 || dragging != null ||
                 !overlay.Manual.SequenceEqual(manual, comparer)) return;
             overlay.Update(result);
             applied = result;

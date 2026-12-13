@@ -67,6 +67,10 @@ static partial class Desktop
         return GlobalMemoryStatusEx(data) ? data[1] : 0;
     }
 
+    // Raise even an already-topmost dock above other floating windows.
+    // HWND_TOPMOST with SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE keeps focus for the group.
+    internal static void RaiseDock(nint hwnd) => SetWindowPos(hwnd, -1, 0, 0, 0, 0, 0x13);
+
     public static void NoActivate(nint hwnd) =>
         SetWindowLongW(hwnd, -20, GetWindowLongW(hwnd, -20) | 0x08000080);
 

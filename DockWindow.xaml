@@ -65,6 +65,7 @@
  <Grid x:Name="PanelScale" RenderTransformOrigin="0.5,1" Margin="14,12,14,16">
  <Border x:Name="Surface" Background="{DynamicResource DockSurface}" CornerRadius="23" BorderThickness="1" BorderBrush="{DynamicResource DockRim}" Padding="9,6">
   <Border.Effect><DropShadowEffect BlurRadius="15" ShadowDepth="4" Opacity=".4"/></Border.Effect>
+  <Grid>
   <StackPanel Orientation="Horizontal">
    <Button ToolTip="Start" AutomationProperties.Name="Start" Click="Shortcut">
     <Path StrokeThickness="0" Fill="{DynamicResource DockAccent}" Data="M0 0H10V10H0Z M12 0H22V10H12Z M0 12H10V22H0Z M12 12H22V22H12Z"/>
@@ -105,6 +106,8 @@
     <TextBlock FontSize="21" Text="⋮"/>
    </Button>
   </StackPanel>
+  <Canvas x:Name="DragLayer" IsHitTestVisible="False"/>
+  </Grid>
  </Border>
  </Grid>
 </Window>

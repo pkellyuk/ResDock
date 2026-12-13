@@ -10,7 +10,7 @@ using System.Windows.Threading;
 
 namespace ResDock;
 
-class Tile : Button
+partial class Tile : Button
 {
     public readonly string ItemPath;
     public readonly string Label;
@@ -57,7 +57,8 @@ class Tile : Button
         });
         ((Border)badge.Parent).SetResourceReference(Border.BackgroundProperty, "DockBadge");
         detail.SetResourceReference(TextBlock.ForegroundProperty, "DockMuted");
-        Content = grid;
+        Content = normal = grid;
+        artwork = stack.Children[0] as Image;
         tip.Content = new StackPanel { Children = { new TextBlock { Text = Label, FontWeight = FontWeights.SemiBold }, detail } };
         ToolTip = tip;
     }
@@ -158,7 +159,7 @@ public partial class DockWindow : Window
                 try { SetSuppression(true); }
                 catch (Exception ex) { MessageBox.Show(ex.Message, "ResDock"); }
         };
-        Closed += (_, _) => { timer.Stop(); settings?.Close(); dodgeTimer.Stop(); SetSuppression(false); if (hook != 0) Desktop.UnhookWinEvent(hook); };
+        Closed += (_, _) => { if (dragging != null) EndDrag(); timer.Stop(); settings?.Close(); dodgeTimer.Stop(); SetSuppression(false); if (hook != 0) Desktop.UnhookWinEvent(hook); };
     }
 
     async void Refresh()
@@ -173,7 +174,7 @@ public partial class DockWindow : Window
             Date.Text = DateTime.Now.ToString("ddd d MMM");
             var saved = pins.Where(Pins.IsApp).ToArray();
             var sample = await Task.Run(() => sampler.Read(saved));
-            if (openMenus != 0) return;
+            if (openMenus != 0 || dragging != null) return;
             Latest = sample;
             RenderApps(Latest);
             Samples++;
@@ -184,35 +185,48 @@ public partial class DockWindow : Window
 
     void RenderApps(Snapshot snapshot)
     {
-        var existing = Apps.Children.Cast<Tile>().ToDictionary(t => t.ItemPath, comparer);
+        if (dragging != null) return;
         var running = snapshot.Windows.Select(w => w.Path).ToHashSet(comparer);
-        var order = pins.Concat(existing.Keys.Where(running.Contains)).Concat(running).Distinct(comparer).ToList();
+        var order = pins.Concat(tiles.Keys.Where(running.Contains)).Concat(running).Distinct(comparer).ToList();
+        foreach (var old in tiles.Keys.Except(order, comparer).ToList()) tiles.Remove(old);
         var foreground = CurrentApp();
-        foreach (var old in existing.Values.Where(t => !order.Contains(t.ItemPath, comparer))) Apps.Children.Remove(old);
-        for (int i = 0; i < order.Count; i++)
+        foreach (var path in order)
         {
-            string path = order[i];
-            if (!existing.TryGetValue(path, out var tile))
+            if (!tiles.TryGetValue(path, out var tile))
             {
-                tile = new Tile(path, overlay.LaunchPath(path)) { Style = (Style)FindResource(typeof(Button)) };
-                tile.Click += (_, _) => Switch(tile);
-                tile.PreviewMouseRightButtonUp += (_, e) => { e.Handled = true; AppMenu(tile); };
-                tile.PreviewMouseUp += (_, e) => { if (e.ChangedButton == MouseButton.Middle) Launch(overlay.LaunchPath(path)); };
+                tiles[path] = tile = new Tile(path, overlay.LaunchPath(path)) { Style = (Style)FindResource(typeof(Button)) };
+                EnableDrag(tile);
+                tile.Click += (_, _) => { if (tile.Members.Length > 1) OpenGroup(tile); else Switch(tile); };
+                tile.PreviewMouseRightButtonUp += (_, e) =>
+                {
+                    e.Handled = true;
+                    if (tile.Members.Length > 1) ManageGroup(tile);
+                    else AppMenu(tile);
+                };
+                tile.PreviewMouseUp += (_, e) => { if (e.ChangedButton == MouseButton.Middle && tile.Members.Length == 1) Launch(overlay.LaunchPath(path)); };
                 tile.MouseWheel += (_, e) =>
                 {
-                    if (tile.Windows.Count < 2 || Strip.ScrollableWidth > 0) return;
+                    if (tile.Members.Length > 1 || tile.Windows.Count < 2 || Strip.ScrollableWidth > 0) return;
                     e.Handled = true;
                     var ordered = tile.Windows.OrderBy(w => w.Handle).ToList();
                     int index = ordered.FindIndex(w => w.Handle == CurrentApp());
                     Activate(ordered[index < 0 ? 0 : (index + (e.Delta < 0 ? 1 : -1) + ordered.Count) % ordered.Count]);
                 };
             }
+            tile.Update(snapshot, foreground);
+        }
+        var blocks = Blocks(order);
+        var heads = blocks.Select(g => g[0]).ToHashSet();
+        foreach (var old in Apps.Children.Cast<Tile>().Where(t => !heads.Contains(t)).ToList()) Apps.Children.Remove(old);
+        for (int i = 0; i < blocks.Count; i++)
+        {
+            var tile = blocks[i][0];
+            tile.Display(blocks[i], foreground, blocks[i].Length > 1 ? overlay.GroupName(tile.ItemPath) : "");
             if (Apps.Children.IndexOf(tile) != i)
             {
                 Apps.Children.Remove(tile);
                 Apps.Children.Insert(i, tile);
             }
-            tile.Update(snapshot, foreground);
         }
     }
 
@@ -274,9 +288,9 @@ public partial class DockWindow : Window
         Refresh();
     }
 
-    internal ContextMenu AppMenu(Tile tile)
+    internal ContextMenu AppMenu(Tile tile, Tile? anchor = null)
     {
-        var menu = Popup(tile);
+        var menu = Popup(anchor ?? tile);
         foreach (var w in tile.Windows) Add(menu, w.Title, () => Activate(w));
         if (tile.Windows.Count > 0) menu.Items.Add(new Separator());
         Add(menu, "Launch " + tile.Label, () => Launch(overlay.LaunchPath(tile.ItemPath)));
@@ -286,8 +300,7 @@ public partial class DockWindow : Window
         {
             Add(menu, overlay.Imported(tile.ItemPath) ? "Hide Windows pin in ResDock" : "Unpin from ResDock",
                 () => Edit(p => p.RemoveAt(index)));
-            if (index > 0) Add(menu, "Move left", () => Edit(p => p.Reverse(index - 1, 2)));
-            if (index < pins.Count - 1) Add(menu, "Move right", () => Edit(p => p.Reverse(index, 2)));
+            if (anchor == null) AddMoves(menu, tile);
         }
         if (tile.Windows.Count > 0)
         {
@@ -302,11 +315,11 @@ public partial class DockWindow : Window
         return menu;
     }
 
-    bool Edit(Action<List<string>> change)
+    bool Edit(Action<List<string>> change, string[][]? groups = null)
     {
         var next = pins.ToList();
         change(next);
-        try { overlay.Edit(next); }
+        try { overlay.Edit(next, groups); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         { MessageBox.Show(e.Message, "ResDock"); return false; }
         PollPins();

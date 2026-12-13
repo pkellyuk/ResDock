@@ -151,10 +151,12 @@ static class BehaviorTest
                 panel.Stay.IsChecked = false;
                 Check(panel.ThemePicker.SelectedItem as string == "Blue", "theme cancel restores Blue");
                 panel.ThemePicker.SelectedItem = "Light";
+                Check(panel.HoverGroups.IsChecked == true, "hover groups defaults on");
+                panel.HoverGroups.IsChecked = false;
                 panel.SyncPins.IsChecked = false;
                 panel.Reduction.Value = 7;
                 panel.SaveButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                Check(prefs.Load() == new DockOptions(true, false, false, 24, 52, false, 7, "Light", SyncWindowsPins: false), "settings dialog saves reduction independently");
+                Check(prefs.Load() == new DockOptions(true, false, false, 24, 52, false, 7, "Light", SyncWindowsPins: false, HoverGroups: false), "settings dialog saves reduction and hover preference");
                 dock.Configure(new(true, false));
                 dock.ApplyDodge(0, true, false, false);
                 Check(dock.Opacity == 1, "debounce");
