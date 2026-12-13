@@ -2,6 +2,8 @@
 
 Download [Setup.exe](https://github.com/pkellyuk/ResDock/releases/latest/download/Setup.exe) for Windows 11 x64. Exit any running copy of ResDock before installing. Setup includes the .NET runtime, installs for the current user and adds desktop and Start menu shortcuts. If a ResDock desktop shortcut already exists on first install, look for **ResDock (Installed)**. Remove the app through Windows Settings → Apps → Installed apps.
 
+![ResDock showing pinned apps and system indicators along the bottom of a Windows 11 desktop](Assets/ResDock-desktop.png)
+
 ## Run from source
 
 Double-click **Run-ResDock.cmd** or open **bin\Release\net10.0-windows\ResDock.exe**. Use **⋮ → Exit ResDock** to quit. The launcher builds the Release executable if absent. Rebuild after source edits. Requires a 64-bit Windows 11 desktop with Explorer and the .NET 10 Desktop Runtime. Building requires the .NET 10 SDK. No third-party packages.
