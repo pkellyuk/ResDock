@@ -42,6 +42,19 @@ Transfers copy the original. Large files use up to four workers, each handling a
 
 The per-user identity and pairing list are stored under %LOCALAPPDATA%\ResDock. The identity uses Windows user data protection. Test with `--lan-test` (isolated loopback identities) and `--files-test` (temporary browser fixtures). The separate `--discovery-test` advertises a temporary ID on the LAN for about nine seconds. The `--desktop-restore-test` briefly suppresses the native icon view and verifies restoration.
 
+## 16K zoomable desktop prototype
+
+Open **⋮ → Dock settings**, tick **16K zoomable desktop (prototype)** and save. This also enables the ResDock desktop. The primary display becomes a view into a 15,360 × 8,640 layout. Your Windows resolution stays the same.
+
+- Scroll down over empty desktop space to zoom out. The dock menu and the desktop right-click menu both offer **16K workspace** when the setting is enabled. Use these if a window covers the desktop.
+- Scroll toward the pointer to zoom in. Drag a preview to move the window, or drag the background to pan. Hover near an edge to scroll. The window picker in the toolbar brings overlapping previews to the front.
+- **Fit** (F) shows the entire layout. **Home** returns to the starting area. **Esc** cancels the preview without changing any real windows.
+- Move the mouse to position the dashed work area. Press **Enter** or zoom to 100% to work there. The frame stays in its last position over the canvas when you reach the toolbar, where you can also choose **Work here**. Double-click a window to center on it and activate it.
+
+Windows whose centers fall outside the frame are minimized. Return to their area to bring them back. You can also restore one directly with Alt+Tab. Right-click the primary desktop and choose **Reset 16K workspace** to bring back all windows minimized by ResDock and clear their virtual positions.
+
+The layout lasts for the current desktop session. Disabling the option, changing displays or exiting normally restores windows minimized by the prototype. Windows already minimized when you started, always-on-top windows, dialogs without minimize controls and other displays stay separate. Some apps restrict live previews or window placement.
+
 ## Working with paired computers
 
 **Nearby devices** shows free space and an identity for the selected computer. Identical device names get an identity suffix. Use **Search PC** for names and filters, **Favourites** for remote bookmarks and **Discover** to return to pairing. Double-click a result to browse a folder or preview a file. With the desktop enabled you can pin live folders.

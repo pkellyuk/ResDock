@@ -78,6 +78,8 @@ internal sealed partial class Components : IDisposable
     {
         DockWindow.Add(menu, "Universal search" + (registered != null ? "    " + registered : ""), dock.SearchDesktop);
         if (!active) return;
+        if (Enabled.DesktopOverlay && Enabled.ZoomDesktop)
+            DockWindow.Add(menu, "16K workspace", () => Send("desktop", new("zoom-desktop")));
         DockWindow.Add(menu, "Transfer centre", () => Send("transfer", new("transfers")));
         DockWindow.Add(menu, "Browse files", () => Browse(null));
         if (Enabled.LanSharing) DockWindow.Add(menu, "Nearby devices", () => Send("transfer", new("nearby")));

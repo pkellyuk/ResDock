@@ -12,6 +12,8 @@ public partial class SettingsWindow : Window
         this.commit = commit;
         MaxHeight = SystemParameters.WorkArea.Height - 20;
         InitializeComponent();
+        ZoomDesktop.Checked += (_, _) => Overlay.IsChecked = true;
+        Overlay.Unchecked += (_, _) => ZoomDesktop.IsChecked = false;
         ThemePicker.ItemsSource = DockTheme.Themes.Keys;
         var monitors = new Dictionary<string, string> { [""] = "Primary display" };
         foreach (var d in Desktop.Displays()) monitors[d.Key] = $"{d.Key}   ·   {d.Screen.Right - d.Screen.Left} × {d.Screen.Bottom - d.Screen.Top}   ·   {d.Scale:P0}";
@@ -58,6 +60,7 @@ public partial class SettingsWindow : Window
         SpringFolders.IsChecked = v.SpringFolders;
         DelaySlider.Value = v.SpringDelay;
         Overlay.IsChecked = v.DesktopOverlay;
+        ZoomDesktop.IsChecked = v.DesktopOverlay && v.ZoomDesktop;
         Sharing.IsChecked = v.LanSharing;
         Dodge.IsChecked = v.Dodge;
         Suppress.IsChecked = v.HideTaskbar;
@@ -72,6 +75,7 @@ public partial class SettingsWindow : Window
         (int)Gap.Value, (int)SizeSlider.Value, Suppress.IsChecked == true, (int)Reduction.Value, ThemePicker.SelectedItem as string ?? "Blue", FollowAccent.IsChecked == true, SyncPins.IsChecked == true, HoverGroups.IsChecked == true, Overlay.IsChecked == true, Sharing.IsChecked == true, (int)GlassSlider.Value, SpringFolders.IsChecked == true, (int)DelaySlider.Value, DisplayPicker.SelectedValue as string ?? "", SearchShortcut.SelectedItem as string ?? "Off", IndexFiles.IsChecked == true, WindowPreviews.IsChecked == true)
         {
             Spacing = (int)SpacingSlider.Value, Accent = Appearance.Colour(AccentInput.Text), Zoom = (int)ZoomSlider.Value,
+            ZoomDesktop = Overlay.IsChecked == true && ZoomDesktop.IsChecked == true,
             IndexContent = IndexContent.IsChecked == true, Motion = (int)MotionSlider.Value, CustomIcons = CustomIcons.IsChecked == true, SnapEdges = SnapEdges.IsChecked == true, HotCorner = HotCorner.IsChecked == true
         };
     void Preview()

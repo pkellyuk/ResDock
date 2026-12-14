@@ -26,6 +26,13 @@ internal partial class ThisPcIcon : Window
         file = layout ?? Path.Combine(dock.DataRoot,
             display == null ? "desktop.json" : $"desktop-{display.Key}.json");
         EnableSelection();
+        if (Display == null)
+            Board.PreviewMouseWheel += (_, e) =>
+            {
+                if (!dock.ZoomEnabled || e.Delta >= 0 || e.OriginalSource != Board || Mouse.Captured != null) return;
+                e.Handled = true;
+                dock.ShowWorkspace(Desktop.Pointer(), e.Delta);
+            };
         PreviewMouseDown += (_, _) => Desktop.DismissStart();
         ResizeBoard();
         SourceInitialized += (_, _) =>
@@ -289,6 +296,11 @@ internal partial class ThisPcIcon : Window
         Add(snap ? "✓  Snap to grid" : "Snap to grid", ToggleGrid);
         if (button == null)
         {
+            if (Display == null && dock.ZoomEnabled)
+            {
+                Add("16K workspace", () => dock.ShowWorkspace());
+                Add("Reset 16K workspace", dock.ResetWorkspace);
+            }
             Add("Browse shortcuts…", () => ChooseShortcut("Desktop shortcuts", links.Keys));
             Add(Widgets == null ? "Pin resource widgets" : "Remove resource widgets", () => ToggleWidgets(p));
             Add("Stack shortcuts by type", () => StackBy("type"));

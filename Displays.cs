@@ -46,7 +46,11 @@ internal sealed partial class FileSession
 {
     readonly List<ThisPcIcon> additional = [];
     internal IEnumerable<ThisPcIcon> Boards => desktopIcon == null ? [] : additional.Prepend(desktopIcon);
-    void MonitorChange(object? sender, EventArgs e) => Dispatcher.InvokeAsync(UpdateMonitors);
+    void MonitorChange(object? sender, EventArgs e) => Dispatcher.InvokeAsync(() =>
+    {
+        ResetWorkspace();
+        UpdateMonitors();
+    });
     void UpdateMonitors()
     {
         if (desktopIcon?.IsLoaded != true) return;

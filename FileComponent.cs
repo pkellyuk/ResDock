@@ -82,6 +82,7 @@ internal sealed partial class FileSession
     void Configure(DockOptions options, Peer[] devices)
     {
         enabled = options;
+        if (!ZoomEnabled) ResetWorkspace();
         peers = devices;
         DockWindow.ApplyTheme(enabled);
         if (role == "transfer")
@@ -120,6 +121,7 @@ internal sealed partial class FileSession
                     pipe!.Send(new("ready"));
                     break;
                 case "theme": DockWindow.ApplyTheme(m.Options!); break;
+                case "zoom-desktop" when role == "desktop": ShowWorkspace(); break;
                 case "devices":
                     peers = m.Devices!;
                     RefreshDevices();

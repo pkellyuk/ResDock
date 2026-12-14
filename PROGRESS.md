@@ -51,6 +51,7 @@ Build Release with .NET 10 on Windows 11 x64. Close the normal dock for the supe
 - --supervisor-test and --smoke
 - --large-folder-test creates and removes 100,000 temporary files. Allow time for cleanup.
 - --widget-test measures two visible intervals and one hidden interval.
+- --workspace-test exercises zoom, edge scrolling, window movement and recovery using disposable windows.
 - Test-Legacy.ps1 from the repository root with the v0.5.0 tag available
 
 Component and supervisor tests now use isolated Files history and desktop layout storage. A before-and-after hash check verifies that these tests leave the user's Files library unchanged.

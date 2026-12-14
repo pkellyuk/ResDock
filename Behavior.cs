@@ -18,10 +18,12 @@ internal record DockOptions(bool Dodge = false, bool StayOnTop = true, bool Scre
     public bool CustomIcons { get; init; }
     public bool HotCorner { get; init; }
     public bool SnapEdges { get; init; }
+    public bool ZoomDesktop { get; init; }
     public int Schema => Maintenance.Schema;
     public DockOptions Validated() => this with
     {
         Accent = Appearance.Colour(Accent),
+        ZoomDesktop = DesktopOverlay && ZoomDesktop,
         Spacing = Math.Clamp(Spacing, -4, 16),
         Zoom = Math.Clamp(Zoom, 0, 30),
         Motion = Math.Clamp(Motion, 0, 400),

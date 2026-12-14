@@ -11,6 +11,8 @@
   <TextBlock Text="Desktop and sharing" FontSize="19" FontWeight="SemiBold"/>
   <CheckBox x:Name="Overlay" Content="Show This PC and Recycle Bin on the ResDock desktop"/>
   <TextBlock Style="{StaticResource Hint}" Text="Drag icons to arrange them or right-click to add shortcuts. Exit to restore the original view."/>
+  <CheckBox x:Name="ZoomDesktop" Content="16K zoomable desktop (prototype)"/>
+  <TextBlock Style="{StaticResource Hint}" Text="Uses the primary ResDock desktop. Scroll down on empty space to zoom out. Drag windows, pan at the edges and zoom in to work. Windows outside the view are minimized."/>
   <CheckBox x:Name="Sharing" Content="Enable nearby file sharing on my LAN"/>
   <TextBlock Style="{StaticResource Hint}" Text="Use on trusted networks only. Advertises your PC name and device ID. After saving, open ⋮ → Nearby devices to pair."/>
   <Separator Margin="0,14,0,10"/>

@@ -4,24 +4,28 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using static ResDock.WindowThumbnails;
 
 namespace ResDock;
 
-internal partial class WindowOverview : Window
+internal static class WindowThumbnails
 {
     [StructLayout(LayoutKind.Sequential)]
-    struct Properties
+    internal struct Properties
     {
         public uint Flags;
         public Desktop.PixelRect Destination, Source;
         public byte Opacity;
         public int Visible, ClientOnly;
     }
-    [DllImport("dwmapi")] static extern int DwmRegisterThumbnail(nint target, nint source, out nint thumbnail);
-    [DllImport("dwmapi")] static extern int DwmUnregisterThumbnail(nint thumbnail);
-    [DllImport("dwmapi")] static extern int DwmUpdateThumbnailProperties(nint thumbnail, ref Properties properties);
-    [DllImport("dwmapi")] static extern int DwmQueryThumbnailSourceSize(nint thumbnail, out long size);
+    [DllImport("dwmapi")] internal static extern int DwmRegisterThumbnail(nint target, nint source, out nint thumbnail);
+    [DllImport("dwmapi")] internal static extern int DwmUnregisterThumbnail(nint thumbnail);
+    [DllImport("dwmapi")] internal static extern int DwmUpdateThumbnailProperties(nint thumbnail, ref Properties properties);
+    [DllImport("dwmapi")] internal static extern int DwmQueryThumbnailSourceSize(nint thumbnail, out long size);
+}
 
+internal partial class WindowOverview : Window
+{
     readonly DockWindow dock;
     readonly AppWindow[] windows;
     readonly bool compact;

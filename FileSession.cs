@@ -78,6 +78,7 @@ internal sealed partial class FileSession(string role, ComponentPipe? pipe) : ID
 
     public void Dispose()
     {
+        ResetWorkspace();
         SaveLibrary();
         center?.Shutdown();
         transfers?.Dispose();
