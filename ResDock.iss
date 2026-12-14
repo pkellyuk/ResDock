@@ -1,5 +1,5 @@
 #define Version "2.0.0"
-#define DisplayVersion "2.0.0-preview.1"
+#define DisplayVersion "2.0.0-preview.2"
 [Setup]
 AppId=ResDock
 AppName=ResDock

@@ -1,8 +1,8 @@
 # ResDock for Windows 11
 
-**ResDock 2.0.0-preview.1** · [Progress and validation](PROGRESS.md) · [Roadmap](ROADMAP.md)
+**ResDock 2.0.0-preview.2** · [Progress and validation](PROGRESS.md) · [Roadmap](ROADMAP.md)
 
-[Download the preview installer](https://github.com/pkellyuk/ResDock/releases/download/v2.0.0-preview.1/Setup.exe) for multi-PC testing. The preview is unsigned and uses the same installation and settings as the stable version. See the [test checklist](VALIDATION.md) before pairing.
+[Download the preview installer](https://github.com/pkellyuk/ResDock/releases/download/v2.0.0-preview.2/Setup.exe) for multi-PC testing. The preview is unsigned and uses the same installation and settings as the stable version. See the [test checklist](VALIDATION.md) before pairing.
 
 Download [stable Setup.exe](https://github.com/pkellyuk/ResDock/releases/latest/download/Setup.exe) for Windows 11 x64. Exit any running copy of ResDock before installing. Setup includes the .NET runtime, installs for the current user and adds desktop and Start menu shortcuts. If a ResDock desktop shortcut already exists on first install, look for **ResDock (Installed)**. Remove the app through Windows Settings → Apps → Installed apps.
 

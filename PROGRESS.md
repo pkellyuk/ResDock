@@ -1,6 +1,6 @@
 # ResDock development status
 
-The stable release is v0.5.0. The prerelease is **2.0.0-preview.1**. Physical acceptance checks remain open. ROADMAP.md describes the intended features and acceptance checks.
+The stable release is v0.5.0. The prerelease is **2.0.0-preview.2**. Physical acceptance checks remain open. ROADMAP.md describes the intended features and acceptance checks.
 
 ## 0.6 recovery
 
