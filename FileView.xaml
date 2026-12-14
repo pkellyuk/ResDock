@@ -132,7 +132,7 @@
    <Grid>
    <local:FileList x:Name="Items" SelectionChanged="Inspect" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True" Background="Transparent" Foreground="{DynamicResource DockText}" BorderThickness="0"
      ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
-     MouseDoubleClick="Open" PreviewMouseRightButtonUp="RightClick">
+     PreviewMouseRightButtonUp="RightClick">
     <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ListBox.ItemsPanel>
     <ListBox.ItemContainerStyle>
      <Style TargetType="ListBoxItem">

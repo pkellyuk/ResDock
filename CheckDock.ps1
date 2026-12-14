@@ -1,4 +1,5 @@
 $ErrorActionPreference='Stop'
+$testAppId='app-' + [IO.Path]::GetFileName([Diagnostics.Process]::GetCurrentProcess().MainModule.FileName)
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,System.Windows.Forms
 function Wait-ForUI($ms) {
     $watch=[Diagnostics.Stopwatch]::StartNew()
@@ -54,7 +55,7 @@ try {
         $two.Show()
         [System.Windows.Forms.Application]::DoEvents()
         Wait-ForUI 2100
-        Invoke-DockButton 'app-powershell.exe' $element::AutomationIdProperty
+        Invoke-DockButton $testAppId $element::AutomationIdProperty
         Invoke-DockMenuItem $one.Text
         Wait-ForUI 350
         [System.Windows.Forms.Application]::DoEvents()
@@ -63,11 +64,11 @@ try {
         $two.Close()
         $one.Activate()
         Wait-ForUI 2100
-        Invoke-DockButton 'app-powershell.exe' $element::AutomationIdProperty
+        Invoke-DockButton $testAppId $element::AutomationIdProperty
         [System.Windows.Forms.Application]::DoEvents()
         if ($one.WindowState -ne 'Minimized') { throw 'Minimize failed' }
         'PASS minimize'
-        Invoke-DockButton 'app-powershell.exe' $element::AutomationIdProperty
+        Invoke-DockButton $testAppId $element::AutomationIdProperty
         [System.Windows.Forms.Application]::DoEvents()
         if ($one.WindowState -ne 'Normal') { throw 'Restore failed' }
         'PASS restore'

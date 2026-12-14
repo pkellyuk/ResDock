@@ -18,6 +18,8 @@ internal record DockOptions(bool Dodge = false, bool StayOnTop = true, bool Scre
     public bool CustomIcons { get; init; }
     public bool HotCorner { get; init; }
     public bool SnapEdges { get; init; }
+    public int EdgePanPercent { get; init; } = 130;
+    public bool DesktopGrid { get; init; }
     public bool ZoomDesktop { get; init; }
     public int Schema => Maintenance.Schema;
     public DockOptions Validated() => this with
@@ -26,6 +28,7 @@ internal record DockOptions(bool Dodge = false, bool StayOnTop = true, bool Scre
         ZoomDesktop = DesktopOverlay && ZoomDesktop,
         Spacing = Math.Clamp(Spacing, -4, 16),
         Zoom = Math.Clamp(Zoom, 0, 30),
+        EdgePanPercent = Math.Clamp(EdgePanPercent, 0, 300),
         Motion = Math.Clamp(Motion, 0, 400),
         Monitor = Monitor ?? "",
         SearchShortcut = SearchShortcut is "Ctrl+Shift+Space" or "Off" ? SearchShortcut : "Ctrl+Alt+Space",
@@ -351,7 +354,7 @@ public partial class DockWindow
     {
         if (settings != null) { settings.Activate(); return; }
         var original = options;
-        settings = new SettingsWindow(original, Configure, Commit);
+        settings = new SettingsWindow(original, Configure, Commit, Maintenance.Root);
         settings.Closed += (_, _) =>
         {
             if (!settings.Saved) Configure(original);

@@ -13,7 +13,7 @@ foreach ($name in 'FileHost.cs','LanService.cs','TransferEngine.cs','TransferPla
         $content = Get-Content -Raw -LiteralPath $path
         $content = $content.Substring($content.IndexOf('internal record FileLabel'))
         $content = $content.Substring(0, $content.IndexOf('internal sealed partial class FileSession'))
-        ('using System.Text.Json; namespace ResDock; internal record LocationRef();' + $content) | Set-Content -LiteralPath (Join-Path $stage $name)
+        ('using System.Text.Json; namespace ResDock; internal record LocationRef(); internal record FolderPlacement();' + $content) | Set-Content -LiteralPath (Join-Path $stage $name)
     } else { Copy-Item -LiteralPath $path -Destination $stage }
 }
 @'

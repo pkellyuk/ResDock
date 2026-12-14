@@ -1,8 +1,8 @@
 # ResDock for Windows 11
 
-**ResDock 2.0.0-preview.2** · [Progress and validation](PROGRESS.md) · [Roadmap](ROADMAP.md)
+**ResDock 2.0.0-preview.3** · [Progress and validation](PROGRESS.md) · [Roadmap](ROADMAP.md)
 
-[Download the preview installer](https://github.com/pkellyuk/ResDock/releases/download/v2.0.0-preview.2/Setup.exe) for multi-PC testing. The preview is unsigned and uses the same installation and settings as the stable version. See the [test checklist](VALIDATION.md) before pairing.
+[Download the preview installer](https://github.com/pkellyuk/ResDock/releases/download/v2.0.0-preview.3/Setup.exe) for multi-PC testing. The preview is unsigned and uses the same installation and settings as the stable version. See the [test checklist](VALIDATION.md) before pairing.
 
 Download [stable Setup.exe](https://github.com/pkellyuk/ResDock/releases/latest/download/Setup.exe) for Windows 11 x64. Exit any running copy of ResDock before installing. Setup includes the .NET runtime, installs for the current user and adds desktop and Start menu shortcuts. If a ResDock desktop shortcut already exists on first install, look for **ResDock (Installed)**. Remove the app through Windows Settings → Apps → Installed apps.
 
@@ -14,11 +14,19 @@ Double-click **Run-ResDock.cmd** or open **bin\Release\net10.0-windows\ResDock.e
 
 Explorer still owns the shell, tray and taskbar. ResDock sits above the selected display’s taskbar and overlays application content. It changes no shell, startup, auto-hide, registry or taskbar settings. Pin edits are saved in %LOCALAPPDATA%\ResDock\pins.txt. Remove that file with ResDock closed to restore the initial Explorer and Edge pins where installed.
 
+## Dock settings
+
+Open **⋮ → Dock settings** and click a section heading to open or close it. ResDock remembers which sections you left open. **Expand all** and **Collapse all** change the layout without changing your options. **Save** applies your settings and **Cancel** discards changes.
+
 ## Desktop and nearby files
 
 Both options start off. Use **⋮ → Dock settings** and save changes. The desktop and sharing service can run independently.
 
 **Show This PC and Recycle Bin on the ResDock desktop** adds two movable icons to the primary screen. Click **This PC** to browse local drives. Choose **Desktop** in the browser for your Desktop and Public Desktop files.
+
+Files remembers each folder's window position, size and display when you move or resize it, navigate away or close it. A missing display falls back to the primary work area. Tabs, split panes and temporary drag navigation keep the current window in place. Paired PCs have separate folder positions.
+
+Single-click a drive, folder or file to open it in any Files view, pinned folder or desktop shortcut stack. Use Ctrl-click to select without opening, Shift-click for a range, or drag a selection box. Right-click for actions.
 
 Click **Recycle Bin** to review deleted files and folders in ResDock Files. Details view shows the original location and date deleted. Select one or more items and choose **Restore selected** to return them to their original locations. Right-click the desktop icon and choose **Empty Recycle Bin…** to permanently remove all recycled items on this PC after confirmation. The bin rejects drops.
 
@@ -36,7 +44,7 @@ Each paired PC appears on the ResDock desktop with its device name when both opt
 2. Select the other PC on each screen and choose **Pair selected PC**. Compare all five groups of characters before accepting on both PCs.
 3. Pairing grants persistent read, write and delete access to files on all local fixed and removable drives accessible to the running Windows account. There are no per-transfer approvals. Use **Unpair** to revoke access on this PC. Disable sharing or exit to stop the service. Pairings survive restarts.
 4. Select a paired PC and drop files in Nearby devices to send them to its user profile’s Downloads\ResDock folder. You can also choose files and press **Send**. Open **Browse drives** to choose an exact location.
-5. In **⋮ → Browse files**, use **New window** (Ctrl+N) for side-by-side browsing. Drag files or folders between ResDock windows, drop them onto a paired PC button, or use Ctrl+C and Ctrl+V. Double-click a remote file to download it. Use F5 to refresh, F2 to rename and Delete to request removal. Local deletion uses the Recycle Bin where supported. Remote deletion is permanent and asks for confirmation.
+5. In **⋮ → Browse files**, use **New window** (Ctrl+N) for side-by-side browsing. Drag files or folders between ResDock windows, drop them onto a paired PC button, or use Ctrl+C and Ctrl+V. Single-click a remote file to download it. Use F5 to refresh, F2 to rename and Delete to request removal. Local deletion uses the Recycle Bin where supported. Remote deletion is permanent and asks for confirmation.
 
 Transfers copy the original. Large files use up to four workers, each handling an 8 MiB chunk. A completed file takes its final name only after all chunks arrive. Duplicate filenames get a numbered suffix. Choose a new destination for conflicting folder names. Cancellation can leave completed files in a partially copied folder. Links, cloud reparse points, mapped network drives and UNC paths are excluded. The browser hides hidden and system entries, but copying a whole folder includes hidden files. Remote selections work inside ResDock, not as Windows Explorer virtual files.
 
@@ -49,9 +57,12 @@ Open **⋮ → Dock settings**, tick **16K zoomable desktop (prototype)** and sa
 - Scroll down over empty desktop space to zoom out. The dock menu and the desktop right-click menu both offer **16K workspace** when the setting is enabled. Use these if a window covers the desktop.
 - Scroll toward the pointer to zoom in. Drag a preview to move the window, or drag the background to pan. Hover near an edge to scroll. The window picker in the toolbar brings overlapping previews to the front.
 - **Fit** (F) shows the entire layout. **Home** returns to the starting area. **Esc** cancels the preview without changing any real windows.
+- Adjust **Edge pan speed** in **Dock settings** from off to 300%. The default is 130%. Choose 100% for the original speed.
+- Right-click once in the overview to glide to 100% at the pointer. The motion setting controls the glide duration. Set it to zero for instant transitions.
+- In **Dock settings**, select **Keep grid lines on the primary desktop** to see the same grid behind the icons at 100%. It follows the work area and leaves the normal desktop menu available.
 - Move the mouse to position the dashed work area. Press **Enter** or zoom to 100% to work there. The frame stays in its last position over the canvas when you reach the toolbar, where you can also choose **Work here**. Double-click a window to center on it and activate it.
 
-Windows whose centers fall outside the frame are minimized. Return to their area to bring them back. You can also restore one directly with Alt+Tab. Right-click the primary desktop and choose **Reset 16K workspace** to bring back all windows minimized by ResDock and clear their virtual positions.
+Windows whose centers fall outside the frame are minimized. When you reopen the overview, ResDock temporarily restores those windows behind it so Windows can stream live previews. Esc minimizes them again. The overview uses a nearly opaque window to help covered browsers keep rendering. Source size changes are tracked for visible previews. Apps that pause rendering when covered or block previews may still appear frozen or blank. Return to their area to bring them back. You can also restore one directly with Alt+Tab. Right-click the primary desktop and choose **Reset 16K workspace** to bring back all windows minimized by ResDock and clear their virtual positions.
 
 The layout lasts for the current desktop session. Disabling the option, changing displays or exiting normally restores windows minimized by the prototype. Windows already minimized when you started, always-on-top windows, dialogs without minimize controls and other displays stay separate. Some apps restrict live previews or window placement.
 

@@ -12,18 +12,29 @@ namespace ResDock;
 // Files and desktop portals share the same selection and drag gestures.
 internal sealed class FileList : ListBox
 {
-    sealed record Press(FileView.Row Row, Point Screen, bool Deferred);
+    sealed record Press(FileView.Row Row, Point Screen, bool Deferred, bool Plain);
     Press? pressed;
     bool dragQueued;
     SelectionBox? box;
     Point start;
     FileView.Row[] prior = [];
+    internal event Action<FileView.Row>? OpenItem;
     internal event Action<string[]>? DragFiles;
     internal string[] SelectedPaths => SelectedItems.Cast<FileView.Row>().Select(r => r.File.FullPath).ToArray();
 
     public FileList()
     {
         SelectionMode = SelectionMode.Extended;
+        // Apply the hand only to rows, leaving the scrollbar and background alone.
+        AddHandler(Mouse.QueryCursorEvent, new QueryCursorEventHandler((_, e) =>
+        {
+            if (e.OriginalSource is DependencyObject source &&
+                ContainerFromElement(this, source) is ListBoxItem { DataContext: FileView.Row { Deleted: null } })
+            {
+                e.Cursor = Cursors.Hand;
+                e.Handled = true;
+            }
+        }));
         Unloaded += (_, _) => CancelGesture();
     }
 
@@ -35,8 +46,9 @@ internal sealed class FileList : ListBox
         {
             // Let WPF handle Ctrl, Shift and ordinary selection. Preserve a group until
             // release so that pressing any member can start a drag of the whole group.
-            bool defer = item.IsSelected && SelectedItems.Count > 1 && Keyboard.Modifiers == ModifierKeys.None && CaptureMouse();
-            pressed = new(row, Desktop.Pointer(), defer);
+            bool plain = Keyboard.Modifiers == ModifierKeys.None;
+            bool defer = plain && item.IsSelected && SelectedItems.Count > 1 && CaptureMouse();
+            pressed = new(row, Desktop.Pointer(), defer, plain);
             e.Handled = defer;
             return;
         }
@@ -109,6 +121,24 @@ internal sealed class FileList : ListBox
     protected override void OnPreviewMouseLeftButtonUp(MouseButtonEventArgs e)
     {
         base.OnPreviewMouseLeftButtonUp(e);
+        // Only open a plain click released on the same row. A captured list
+        // can receive the release even if the pointer has left that row.
+        if (!e.Handled && !dragQueued && pressed is { Plain: true, Deferred: false } press &&
+            Keyboard.Modifiers == ModifierKeys.None && press.Row.Deleted == null &&
+            BelowThreshold(PointFromScreen(Desktop.Pointer()) - PointFromScreen(press.Screen)))
+        {
+            var source = e.OriginalSource == this ? InputHitTest(e.GetPosition(this)) : e.OriginalSource;
+            if (source is DependencyObject hit && ContainerFromElement(this, hit) is ListBoxItem item &&
+                ReferenceEquals(item.DataContext, press.Row))
+            {
+                // Let ListBox finish selection and release its capture before navigating.
+                Dispatcher.InvokeAsync(() =>
+                {
+                    if (IsLoaded && ReferenceEquals(item.DataContext, press.Row) && ItemContainerGenerator.IndexFromContainer(item) >= 0)
+                        OpenItem?.Invoke(press.Row);
+                }, DispatcherPriority.Input);
+            }
+        }
         if (pressed is { Deferred: true } click && !dragQueued)
         {
             SetSelectedItems(new[] { click.Row });

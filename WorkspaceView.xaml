@@ -45,9 +45,9 @@
   <Border DockPanel.Dock="Bottom" Padding="18,11" BorderBrush="#2A3E55" BorderThickness="0,1,0,0">
    <DockPanel>
     <TextBlock x:Name="PositionLabel" DockPanel.Dock="Right" Margin="14,0,0,0" Foreground="#7DE1D1" FontWeight="SemiBold"/>
-    <TextBlock Text="Point and press Enter to work here     ·     Wheel to zoom     ·     Drag windows or pan the background     ·     Hover near an edge to scroll     ·     Esc to cancel" TextTrimming="CharacterEllipsis" Foreground="#B4C6DC"/>
+    <TextBlock Text="Right-click or press Enter to work here     ·     Wheel to zoom     ·     Drag windows or pan the background     ·     Hover near an edge to scroll     ·     Esc to cancel" TextTrimming="CharacterEllipsis" Foreground="#B4C6DC"/>
    </DockPanel>
   </Border>
-  <local:WorkspaceSurface x:Name="Surface" ClipToBounds="True" Cursor="Hand" MouseLeftButtonDown="Down" MouseMove="Move" MouseLeftButtonUp="Up" LostMouseCapture="Lost"/>
+  <local:WorkspaceSurface x:Name="Surface" ClipToBounds="True" Cursor="Hand" MouseRightButtonUp="RightUp" MouseLeftButtonDown="Down" MouseMove="Move" MouseLeftButtonUp="Up" LostMouseCapture="Lost"/>
  </DockPanel>
 </Window>

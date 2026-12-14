@@ -366,10 +366,44 @@ internal static class FileViewTest
                         rgba[3] > 0 && Math.Abs(rgba[3] - (100 - amount) * 2.55) < 15 && BrowserAboveDesktop(shell, handle),
                         $"Files tracks {amount}% Glass with clickable background (alpha {rgba[3]})");
                 }
-                var second = new FileWindow(session);
-                second.Show();
+                session.Browse(dir.FullName);
+                var second = app.Windows.OfType<FileWindow>().Single(w => w != shell);
+                var shellHandle = new WindowInteropHelper(shell).Handle;
+                var secondHandle = new WindowInteropHelper(second).Handle;
+                await Task.Delay(100);
+                Check(!second.Topmost && BrowserAboveDesktop(second, shellHandle), "opening a folder raises it without pinning");
+                shell.BringFolderForward();
+                await Task.Delay(100);
+                Check(!shell.Topmost && BrowserAboveDesktop(shell, secondHandle), "a previous folder can come back to the front");
+                second.Refresh();
+                await Task.Delay(100);
+                Check(BrowserAboveDesktop(shell, secondHandle), "refreshing a background folder leaves it behind");
                 Check(second.FileFrame.Background == shell.FileFrame.Background, "new Files window shares current Glass setting");
+                var desktop = Desktop.Displays().First(d => d.Primary);
+                var expected = new FolderPlacement(desktop.Key, 65, 87, 950, 620).Fit(desktop, second.MinWidth, second.MinHeight);
+                Desktop.PositionFolder(secondHandle, expected);
+                await Task.Delay(100);
+                var originalBounds = Desktop.WindowBounds(secondHandle);
                 second.Close();
+                var positionKey = FolderPlacement.Key(dir.FullName, null);
+                var positionsFile = Path.Combine(root.FullName, "positions-test.json");
+                File.WriteAllText(positionsFile, System.Text.Json.JsonSerializer.Serialize(session.Library));
+                var reloadedPositions = FilesLibrary.Load(positionsFile).Positions;
+                Check(reloadedPositions.ContainsKey(positionKey) &&
+                    reloadedPositions[positionKey].Fit(desktop, 700, 440) == originalBounds, "folder bounds survive a library reload");
+                Check(positionKey == FolderPlacement.Key(dir.FullName.ToLowerInvariant() + Path.DirectorySeparatorChar, null)
+                    && positionKey != FolderPlacement.Key(dir.FullName, new Peer("other", "other", "localhost", 0, default)) &&
+                    FolderPlacement.Key("", null) != FolderPlacement.Key(null, null), "stable, device-specific folder positions");
+                var clipped = new FolderPlacement("other", 5000, -220, 800, 500)
+                    .Fit(new Desktop.Display("other", new(-1920,0,0,1080), new(-1920,0,0,1040), false, 1.5), 700, 440);
+                Check(clipped == new Desktop.PixelRect(-1200, 0, 0, 750), "folder fits a scaled monitor left of the primary display");
+                session.Browse(dir.FullName);
+                var reopened = app.Windows.OfType<FileWindow>().Single(w => w != shell);
+                await Task.Delay(160);
+                var restored = Desktop.WindowBounds(new WindowInteropHelper(reopened).Handle);
+                Check(restored == originalBounds, $"reopened folder restores position and size {restored} expected {originalBounds}");
+                reopened.Close();
+                shell.BringFolderForward();
                 foreach (var theme in new[] { "Glass", "Blue" })
                 {
                     dock.Configure(new DockOptions(Theme: theme, GlassTransparency: 42));
@@ -382,12 +416,36 @@ internal static class FileViewTest
                 browser.Navigate(dir.FullName);
                 for (int i = 0; i < 60 && browser.Items.Items.Count == 0; i++) await Task.Delay(50);
                 Check(browser.Items.Items.Count == 3, browser.Status.Text);
+                Check(Desktop.WindowBounds(shellHandle) == originalBounds, "single-pane navigation restores the destination position");
                 foreach (var mode in new[] { "Icons", "List", "Details", "Columns" })
                 {
                     browser.SetView(mode, false);
                     CheckSelection(browser.Items, mode, Check);
                 }
                 browser.SetView("Icons", false);
+                browser.UpdateLayout();
+                var folderItem = (ListBoxItem)browser.Items.ItemContainerGenerator.ContainerFromIndex(0);
+                var otherItem = (ListBoxItem)browser.Items.ItemContainerGenerator.ContainerFromIndex(1);
+                var destination = ((FileView.Row)folderItem.DataContext).File.FullPath;
+                void Left(UIElement target, RoutedEvent kind) => target.RaiseEvent(
+                    new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left) { RoutedEvent = kind });
+                Left(folderItem, Mouse.PreviewMouseDownEvent);
+                Left(otherItem, Mouse.PreviewMouseUpEvent);
+                await Task.Delay(60);
+                Check(browser.Items.Items.Count == 3, "releasing on another folder does not open it");
+                Left(folderItem, Mouse.PreviewMouseDownEvent);
+                Left(folderItem, Mouse.PreviewMouseUpEvent);
+                for (int i = 0; i < 60 && browser.Items.Items.Count != 0; i++) await Task.Delay(50);
+                Check(browser.Location.Text.EndsWith(destination) && browser.Items.Items.Count == 0,
+                    "one left click navigates into a folder");
+                var childBounds = new FolderPlacement(desktop.Key, 125, 35, 875, 560).Fit(desktop, 700, 440);
+                Desktop.PositionFolder(shellHandle, childBounds);
+                browser.Navigate(dir.FullName);
+                Check(Desktop.WindowBounds(shellHandle) == originalBounds &&
+                    session.Library.Positions[FolderPlacement.Key(destination, null)].Fit(desktop, 700, 440) == childBounds,
+                    "parent and child keep independent positions");
+                for (int i = 0; i < 60 && browser.Items.Items.Count != 3; i++) await Task.Delay(50);
+                Check(browser.Items.Items.Count == 3, "return after single click");
                 browser.Query.Text = "Music";
                 Check(browser.Items.Items.Count == 1, "filter files by name");
                 browser.Query.Clear();
@@ -436,7 +494,10 @@ internal static class FileViewTest
                     File.ReadAllText(note.File.FullPath) == "sample", "cancel nested spring restores filter, location and source");
                 browser.Query.Clear();
                 var split = shell.OtherPane();
+                var splitBounds = Desktop.WindowBounds(shellHandle);
+                session.Library.Positions[FolderPlacement.Key(root.FullName, null)] = new FolderPlacement(desktop.Key, 1, 1, 720, 450);
                 split.Navigate(root.FullName);
+                Check(Desktop.WindowBounds(shellHandle) == splitBounds, "split pane navigation keeps window position");
                 for (int i = 0; i < 80 && split.Items.ItemsSource == null; i++) await Task.Delay(40);
                 Check(shell.SplitVisible && split.Folder == root.FullName && browser.Folder == dir.FullName && browser.Items.Items.Count == 3,
                     "independent split folders and stale navigation discarded");

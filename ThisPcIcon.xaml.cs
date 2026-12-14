@@ -34,6 +34,8 @@ internal partial class ThisPcIcon : Window
                 dock.ShowWorkspace(Desktop.Pointer(), e.Delta);
             };
         PreviewMouseDown += (_, _) => Desktop.DismissStart();
+        Board.SizeChanged += (_, _) => RefreshGrid();
+        DpiChanged += (_, _) => RefreshGrid();
         ResizeBoard();
         SourceInitialized += (_, _) =>
         {
@@ -148,6 +150,13 @@ internal partial class ThisPcIcon : Window
     {
         if (e.PropertyName == nameof(SystemParameters.WorkArea)) ResizeBoard();
     }
+    internal void RefreshGrid()
+    {
+        Board.Background = Display == null && dock.GridCenter is Point center && Board.ActualWidth > 0 && Board.ActualHeight > 0
+            ? WorkspaceGrid.DesktopBrush(Board.RenderSize, center, VisualTreeHelper.GetDpi(Board).DpiScaleX)
+            : Brushes.Transparent;
+    }
+
     void ResizeBoard()
     {
         var area = Display?.Bounds ?? SystemParameters.WorkArea;

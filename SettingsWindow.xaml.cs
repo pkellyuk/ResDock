@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Controls;
 namespace ResDock;
 
 public partial class SettingsWindow : Window
@@ -6,12 +7,15 @@ public partial class SettingsWindow : Window
     readonly Action<DockOptions> preview;
     readonly Action<DockOptions> commit;
     internal bool Saved { get; private set; }
-    internal SettingsWindow(DockOptions value, Action<DockOptions> preview, Action<DockOptions> commit)
+    internal SettingsWindow(DockOptions value, Action<DockOptions> preview, Action<DockOptions> commit, string? layoutRoot = null)
     {
         this.preview = preview;
         this.commit = commit;
         MaxHeight = SystemParameters.WorkArea.Height - 20;
         InitializeComponent();
+        InitializeSections(layoutRoot);
+        DesktopGrid.Checked += (_, _) => ZoomDesktop.IsChecked = true;
+        ZoomDesktop.Unchecked += (_, _) => DesktopGrid.IsChecked = false;
         ZoomDesktop.Checked += (_, _) => Overlay.IsChecked = true;
         Overlay.Unchecked += (_, _) => ZoomDesktop.IsChecked = false;
         ThemePicker.ItemsSource = DockTheme.Themes.Keys;
@@ -23,6 +27,7 @@ public partial class SettingsWindow : Window
         Populate(value);
         AccentInput.TextChanged += (_, _) => Preview();
         ZoomSlider.ValueChanged += (_, _) => Preview();
+        EdgePanSlider.ValueChanged += (_, _) => Preview();
         MotionSlider.ValueChanged += (_, _) => Preview();
         SpacingSlider.ValueChanged += (_, _) => Preview();
         CustomIcons.Click += (_, _) => Preview();
@@ -38,11 +43,74 @@ public partial class SettingsWindow : Window
         Stay.Click += (_, _) => Preview();
         Anchor.SelectionChanged += (_, _) => Preview();
     }
+    IEnumerable<Expander> Groups => Sections.Children.OfType<Expander>();
+    bool togglingAll;
+
+    void InitializeSections(string? root)
+    {
+        // Disclosure state is independent of Save/Cancel and theme imports.
+        if (root != null)
+        {
+            var path = Path.Combine(root, "settings-sections.txt");
+            try
+            {
+                if (File.Exists(path))
+                {
+                    var open = File.ReadAllLines(path).ToHashSet();
+                    foreach (var group in Groups) group.IsExpanded = open.Contains(group.Name);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            Closed += (_, _) =>
+            {
+                try
+                {
+                    Directory.CreateDirectory(root);
+                    File.WriteAllLines(path, Groups.Where(g => g.IsExpanded).Select(g => g.Name));
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            };
+        }
+        foreach (var group in Groups)
+        {
+            group.Expanded += SectionChanged;
+            group.Collapsed += SectionChanged;
+        }
+        UpdateToggle();
+    }
+
+    void UpdateToggle() => ToggleSections.Content = Groups.All(g => g.IsExpanded) ? "Collapse all" : "Expand all";
+
+    void SectionChanged(object sender, RoutedEventArgs e)
+    {
+        if (togglingAll || sender != e.OriginalSource) return;
+        UpdateToggle();
+        if (sender is Expander { IsExpanded: true } section)
+            Dispatcher.InvokeAsync(() =>
+            {
+                if (!section.IsVisible || !section.IsExpanded) return;
+                section.UpdateLayout();
+                section.BringIntoView(new Rect(0, 0, section.ActualWidth,
+                    Math.Min(section.ActualHeight, SettingsScroll.ViewportHeight)));
+            }, System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    void ToggleAll(object sender, RoutedEventArgs e)
+    {
+        bool expand = !Groups.All(g => g.IsExpanded);
+        togglingAll = true;
+        foreach (var group in Groups) group.IsExpanded = expand;
+        togglingAll = false;
+        UpdateToggle();
+        SettingsScroll.ScrollToTop();
+    }
+
     void Populate(DockOptions v)
     {
         AccentInput.Text = v.Accent;
         SpacingSlider.Value = v.Spacing;
         ZoomSlider.Value = v.Zoom;
+        EdgePanSlider.Value = v.EdgePanPercent;
         MotionSlider.Value = v.Motion;
         CustomIcons.IsChecked = v.CustomIcons;
         SnapEdges.IsChecked = v.SnapEdges;
@@ -61,6 +129,7 @@ public partial class SettingsWindow : Window
         DelaySlider.Value = v.SpringDelay;
         Overlay.IsChecked = v.DesktopOverlay;
         ZoomDesktop.IsChecked = v.DesktopOverlay && v.ZoomDesktop;
+        DesktopGrid.IsChecked = v.DesktopOverlay && v.ZoomDesktop && v.DesktopGrid;
         Sharing.IsChecked = v.LanSharing;
         Dodge.IsChecked = v.Dodge;
         Suppress.IsChecked = v.HideTaskbar;
@@ -75,6 +144,8 @@ public partial class SettingsWindow : Window
         (int)Gap.Value, (int)SizeSlider.Value, Suppress.IsChecked == true, (int)Reduction.Value, ThemePicker.SelectedItem as string ?? "Blue", FollowAccent.IsChecked == true, SyncPins.IsChecked == true, HoverGroups.IsChecked == true, Overlay.IsChecked == true, Sharing.IsChecked == true, (int)GlassSlider.Value, SpringFolders.IsChecked == true, (int)DelaySlider.Value, DisplayPicker.SelectedValue as string ?? "", SearchShortcut.SelectedItem as string ?? "Off", IndexFiles.IsChecked == true, WindowPreviews.IsChecked == true)
         {
             Spacing = (int)SpacingSlider.Value, Accent = Appearance.Colour(AccentInput.Text), Zoom = (int)ZoomSlider.Value,
+            EdgePanPercent = (int)EdgePanSlider.Value,
+            DesktopGrid = DesktopGrid.IsChecked == true,
             ZoomDesktop = Overlay.IsChecked == true && ZoomDesktop.IsChecked == true,
             IndexContent = IndexContent.IsChecked == true, Motion = (int)MotionSlider.Value, CustomIcons = CustomIcons.IsChecked == true, SnapEdges = SnapEdges.IsChecked == true, HotCorner = HotCorner.IsChecked == true
         };
@@ -82,6 +153,7 @@ public partial class SettingsWindow : Window
     {
         SpacingValue.Text = $"Icon spacing   {Values.Spacing:+0;-0;0} DIP";
         ZoomValue.Text = $"Hover magnification   {Values.Zoom}%";
+        EdgePanValue.Text = Values.EdgePanPercent == 0 ? "Edge pan speed   Off" : $"Edge pan speed   {Values.EdgePanPercent}%";
         MotionValue.Text = $"Animation duration   {Values.Motion} ms";
         DelayValue.Text = $"{Values.SpringDelay} ms";
         GlassOptions.Visibility = Values.Theme == "Glass" ? Visibility.Visible : Visibility.Collapsed;

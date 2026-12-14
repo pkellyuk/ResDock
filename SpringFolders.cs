@@ -81,7 +81,7 @@ internal partial class FileView
         while (history.Count > origin.HistoryCount) history.Pop();
         forward.Clear();
         foreach (var next in origin.Forward.Reverse()) forward.Push(next);
-        Navigate(origin.Path, origin.Device, false);
+        Navigate(origin.Path, origin.Device, false, restorePosition: false);
         Query.Text = origin.Query;
     }
 }

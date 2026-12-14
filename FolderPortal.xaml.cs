@@ -41,6 +41,7 @@ internal partial class FolderPortal : UserControl
         refresh.Tick += (_, _) => { refresh.Stop(); if (IsVisible && !busy) Refresh(); else Schedule(); };
         Loaded += (_, _) => Refresh();
         Unloaded += (_, _) => { refresh.Stop(); loading?.Cancel(); watcher?.Dispose(); watcher = null; };
+        Entries.OpenItem += Open;
         Entries.DragFiles += BeginFileDrag;
         DragLeave += (_, _) => Frame.SetResourceReference(Border.BorderBrushProperty, "DockRim");
     }
@@ -116,10 +117,6 @@ internal partial class FolderPortal : UserControl
     void OpenFolder(object sender, RoutedEventArgs e) { if (Available) dock.Browse(Layout.Folder, peer); }
     FileView.Row? Hit(object source) => source is DependencyObject o &&
         ItemsControl.ContainerFromElement(Entries, o) is ListBoxItem { DataContext: FileView.Row row } ? row : null;
-    void OpenItem(object sender, MouseButtonEventArgs e)
-    {
-        if (e.ChangedButton == MouseButton.Left && Keyboard.Modifiers == ModifierKeys.None && Hit(e.OriginalSource) is { } row) Open(row);
-    }
     void Open(FileView.Row row)
     {
         if (!Available) return;

@@ -83,6 +83,7 @@ internal sealed partial class FileSession
     {
         enabled = options;
         if (!ZoomEnabled) ResetWorkspace();
+        desktopIcon?.RefreshGrid();
         peers = devices;
         DockWindow.ApplyTheme(enabled);
         if (role == "transfer")

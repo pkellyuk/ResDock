@@ -39,8 +39,24 @@ internal partial class FileWindow : Window
             MaximizeButton.Content = maximized ? "\uE923" : "\uE922";
             AutomationProperties.SetName(MaximizeButton, maximized ? "Restore" : "Maximize");
         };
+        SourceInitialized += (_, _) => (PresentationSource.FromVisual(this) as System.Windows.Interop.HwndSource)?.AddHook(FolderMoveEnded);
+        Closing += (_, _) => RememberPosition();
         Activated += (_, _) => UpdatePlaces();
         Closed += (_, _) => { foreach (var pane in Panes.ToArray()) pane.Dispose(); };
+    }
+
+    internal void BringFolderForward()
+    {
+        if (!IsVisible) return;
+        if (WindowState == WindowState.Minimized) SystemCommands.RestoreWindow(this);
+        // Windows may deny focus to a background process. In that case raise
+        // the window once and immediately return it to the normal window band.
+        if (!Activate() && !Topmost)
+        {
+            Topmost = true;
+            Topmost = false;
+        }
+        Active.Items.Focus();
     }
 
     Group CreateGroup(int column)

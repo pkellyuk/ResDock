@@ -12,15 +12,20 @@ internal record ComponentMessage(string Op, DockOptions? Options = null, Peer[]?
     string? Path = null, string? Source = null, string? Target = null, string[]? Paths = null,
     Guid Id = default, FileRequest? Request = null, FileReply? Reply = null, string? Error = null, byte[]? Preview = null, Conflict Conflict = Conflict.KeepBoth, bool Move = false);
 
-internal sealed class ComponentPipe(PipeStream stream) : IDisposable
+internal sealed class ComponentPipe(PipeStream stream, int peerPid) : IDisposable
 {
     [DllImport("kernel32")] static extern bool GetNamedPipeClientProcessId(SafePipeHandle pipe, out int pid);
     [DllImport("kernel32")] static extern bool GetNamedPipeServerProcessId(SafePipeHandle pipe, out int pid);
+
+    [DllImport("user32")] static extern bool AllowSetForegroundWindow(int processId);
 
     readonly Channel<ComponentMessage> output = Channel.CreateBounded<ComponentMessage>(256);
     readonly CancellationTokenSource closed = new();
     internal void Send(ComponentMessage message)
     {
+        // Pass the user's foreground permission along the desktop -> dock -> Files
+        // route before the receiving process tries to activate its new window.
+        if (message.Op == "browse") AllowSetForegroundWindow(peerPid);
         if (!output.Writer.TryWrite(message)) Dispose(); // Never block the UI on a stalled child.
     }
 
@@ -38,7 +43,7 @@ internal sealed class ComponentPipe(PipeStream stream) : IDisposable
             };
             if (testRoot != null) start.ArgumentList.Add(testRoot);
             var child = Process.Start(start) ?? throw new IOException("Cannot start ResDock " + role);
-            return (new(server), child);
+            return (new(server, child.Id), child);
         }
         catch { server.Dispose(); throw; }
     }
@@ -52,7 +57,7 @@ internal sealed class ComponentPipe(PipeStream stream) : IDisposable
         client.Connect(10000);
         if (!GetNamedPipeServerProcessId(client.SafePipeHandle, out int actual) || actual != pid || parent.HasExited)
             throw new IOException("Invalid dock owner.");
-        return new(client);
+        return new(client, pid);
     }
 
     internal async Task Pump(int childId, Action<ComponentMessage> receive, Action disconnected)

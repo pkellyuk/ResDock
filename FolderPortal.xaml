@@ -37,7 +37,7 @@
    </DockPanel>
    <Border BorderBrush="{DynamicResource DockTrack}" BorderThickness="0,1" Padding="0,5">
     <local:FileList x:Name="Entries" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource DockText}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
-     MouseDoubleClick="OpenItem" PreviewMouseRightButtonUp="ItemMenu">
+     PreviewMouseRightButtonUp="ItemMenu">
      <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem">
       <Setter Property="Margin" Value="10,0,10,0"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">

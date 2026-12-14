@@ -19,6 +19,7 @@ internal sealed class FilesLibrary
     public List<LocationRef> Recent { get; set; } = [];
     public Dictionary<string, FileLabel> Labels { get; set; } = [];
     public Dictionary<string, string> Views { get; set; } = [];
+    public Dictionary<string, FolderPlacement> Positions { get; set; } = [];
     public FileWorkspace? Saved { get; set; }
     internal static string Store => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ResDock", "files.json");
     internal static FilesLibrary Load(string? store = null)
@@ -27,7 +28,11 @@ internal sealed class FilesLibrary
         {
             store ??= Store;
             if (File.Exists(store) && JsonSerializer.Deserialize<FilesLibrary>(File.ReadAllText(store)) is
-                { Bookmarks: not null, Recent: not null, Labels: not null, Views: not null } saved) return saved;
+                { Bookmarks: not null, Recent: not null, Labels: not null, Views: not null } saved)
+            {
+                saved.Positions ??= [];
+                return saved;
+            }
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { }
         return new();

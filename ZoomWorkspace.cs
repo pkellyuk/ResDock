@@ -35,7 +35,7 @@ internal sealed class WorkspaceCamera(Size screen, Point center)
     }
     internal void Pan(Vector delta) => CenterOn(Center + delta / Scale);
 
-    internal static Vector Edge(Point pointer, Size bounds)
+    internal static Vector Edge(Point pointer, Size bounds, int percent = 130)
     {
         static double Speed(double p, double extent)
         {
@@ -43,7 +43,7 @@ internal sealed class WorkspaceCamera(Size screen, Point center)
             double depth = Math.Clamp(1 - Math.Min(p, extent - p) / band, 0, 1);
             return Math.Sign(p - extent / 2) * depth * depth * 1050;
         }
-        return new(Speed(pointer.X, bounds.Width), Speed(pointer.Y, bounds.Height));
+        return new Vector(Speed(pointer.X, bounds.Width), Speed(pointer.Y, bounds.Height)) * (percent / 100d);
     }
     internal static Rect Move(Rect rect, Vector delta)
     {
@@ -55,6 +55,20 @@ internal sealed class WorkspaceCamera(Size screen, Point center)
 
 static partial class Desktop
 {
+    [System.Runtime.InteropServices.DllImport("user32")]
+    static extern bool SetLayeredWindowAttributes(nint hwnd, uint key, byte alpha, uint flags);
+
+    internal static void KeepSourcesRendering(nint overview)
+    {
+        // An opaque fullscreen surface can cause browsers to suspend rendering.
+        // Use constant alpha on our own HWND, keeping the standard DWM target.
+        const int exStyle = -20, layered = 0x80000;
+        int original = GetWindowLongW(overview, exStyle);
+        SetWindowLongW(overview, exStyle, original | layered);
+        if (!SetLayeredWindowAttributes(overview, 0, 254, 2))
+            SetWindowLongW(overview, exStyle, original);
+    }
+
     internal static bool Minimized(AppWindow app) => IsIconic(app.Handle);
     internal static bool Maximized(AppWindow app) => IsZoomed(app.Handle);
     internal static bool WorkspaceEligible(AppWindow app) => StillOwned(app) && Shell.IsWindowVisible(app.Handle)
@@ -62,9 +76,16 @@ static partial class Desktop
         && (GetWindowLongW(app.Handle, -16) & 0x20000) != 0 // don't move dialogs without a minimize box
         && (DwmGetWindowAttribute(app.Handle, 14, out int cloak, 4) != 0 || cloak == 0);
     internal static bool Park(AppWindow app) => StillOwned(app) && ShowWindowAsync(app.Handle, 7); // SW_SHOWMINNOACTIVE
+    internal static bool PreviewRestore(AppWindow app) =>
+        StillOwned(app) && Minimized(app) && ShowWindowAsync(app.Handle, 4); // SW_SHOWNOACTIVATE
+    internal static void PlaceBehindPreview(AppWindow app, nint overview)
+    {
+        if (StillOwned(app))
+            SetWindowPos(app.Handle, overview, 0, 0, 0, 0, 0x4213); // async, preserve position, size, owner and focus
+    }
     internal static void Unpark(AppWindow app, bool maximized)
     {
-        if (StillOwned(app) && Minimized(app)) ShowWindowAsync(app.Handle, maximized ? 3 : 4);
+        if (StillOwned(app) && (Minimized(app) || maximized && !Maximized(app))) ShowWindowAsync(app.Handle, maximized ? 3 : 4);
     }
     internal static void MoveOnScreen(AppWindow app, int x, int y)
     {
@@ -124,7 +145,10 @@ internal sealed class ZoomWorkspace(Desktop.Display display)
         return result;
     }
 
-    // Only commit after zooming back in. Cancelling a preview changes no native windows.
+    internal bool WakeForPreview(AppWindow app) =>
+        parked.TryGetValue(app.Handle, out var tile) && tile.App.Pid == app.Pid && Desktop.PreviewRestore(app);
+
+    // Commit virtual positions only after zooming back in.
     internal void Apply(Point center, IEnumerable<Tile> tiles)
     {
         var frame = new Rect(center.X - Screen.Width / 2, center.Y - Screen.Height / 2, Screen.Width, Screen.Height);
@@ -138,7 +162,7 @@ internal sealed class ZoomWorkspace(Desktop.Display display)
             if (!saved && Desktop.Area(Desktop.MonitorOf(app.Handle))?.Screen != display.Screen) continue;
             if (!frame.Contains(tile.Center))
             {
-                if (saved || Desktop.Park(app)) parked[app.Handle] = tile;
+                if (Desktop.Park(app) || saved) parked[app.Handle] = tile;
                 continue;
             }
             parked.Remove(app.Handle);
@@ -169,11 +193,13 @@ internal sealed partial class FileSession
     ZoomWorkspace? workspace;
     WorkspaceView? workspaceView;
     internal bool ZoomEnabled => enabled.DesktopOverlay && enabled.ZoomDesktop;
+    internal Point? GridCenter => ZoomEnabled && enabled.DesktopGrid ? workspace?.Center ?? ZoomWorkspace.Home : null;
     internal void ResetWorkspace()
     {
         workspaceView?.Close();
         workspace?.Reset();
         workspace = null;
+        desktopIcon?.RefreshGrid();
     }
     internal void ShowWorkspace(Point? pointer = null, int delta = 0)
     {
@@ -188,8 +214,8 @@ internal sealed partial class FileSession
             MessageBox.Show("The primary work area must be smaller than 15,360 × 8,640.", "16K workspace");
             return;
         }
-        var view = workspaceView = new WorkspaceView(workspace, workspace.Snapshot(Desktop.Enumerate()), pointer, delta, enabled.Motion);
-        view.Closed += (_, _) => workspaceView = null;
+        var view = workspaceView = new WorkspaceView(workspace, workspace.Snapshot(Desktop.Enumerate()), pointer, delta, enabled.Motion, enabled.EdgePanPercent);
+        view.Closed += (_, _) => { workspaceView = null; desktopIcon?.RefreshGrid(); };
         view.Show();
         view.Activate();
     }

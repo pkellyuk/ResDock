@@ -4,6 +4,40 @@ using System.Windows.Media;
 
 namespace ResDock;
 
+internal static class WorkspaceGrid
+{
+    internal static void Draw(DrawingContext dc, Rect world, Pen major, Pen minor)
+    {
+        for (int i = 1; i < 16; i++)
+        {
+            double x = world.Left + i * world.Width / 16;
+            double y = world.Top + i * world.Height / 16;
+            var pen = i % 4 == 0 ? major : minor;
+            dc.DrawLine(pen, new(x, world.Top), new(x, world.Bottom));
+            dc.DrawLine(pen, new(world.Left, y), new(world.Right, y));
+        }
+    }
+
+    internal static Brush DesktopBrush(Size size, Point center, double dpi)
+    {
+        var world = new Rect(size.Width / 2 - center.X / dpi, size.Height / 2 - center.Y / dpi,
+            WorkspaceCamera.World.Width / dpi, WorkspaceCamera.World.Height / dpi);
+        var drawing = new DrawingGroup();
+        using (var dc = drawing.Open())
+        {
+            // Keep empty space hit-testable for desktop clicks, drops and wheel events.
+            dc.DrawRectangle(Brushes.Transparent, null, new Rect(size));
+            var shadow = new Pen(new SolidColorBrush(Color.FromArgb(85, 8, 15, 25)), 3 / dpi);
+            Draw(dc, world, shadow, shadow);
+            Draw(dc, world, new Pen(new SolidColorBrush(Color.FromArgb(155, 125, 225, 209)), 1.5 / dpi),
+                new Pen(new SolidColorBrush(Color.FromArgb(105, 216, 235, 255)), 1 / dpi));
+        }
+        var brush = new DrawingBrush(drawing) { ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(size) };
+        brush.Freeze();
+        return brush;
+    }
+}
+
 // The scene is viewport-sized at every zoom. Native previews supply the actual
 // window content and the WPF surface draws the grid, frames and fallback labels.
 internal sealed class WorkspaceSurface : FrameworkElement
@@ -79,14 +113,7 @@ internal sealed class WorkspaceSurface : FrameworkElement
         dc.DrawRectangle(background, new Pen(grid, 1), world);
         var major = new Pen(grid, 1);
         var minor = new Pen(faint, 1);
-        for (int i = 1; i < 16; i++)
-        {
-            double x = world.Left + i * world.Width / 16;
-            double y = world.Top + i * world.Height / 16;
-            var pen = i % 4 == 0 ? major : minor;
-            dc.DrawLine(pen, new(x, world.Top), new(x, world.Bottom));
-            dc.DrawLine(pen, new(world.Left, y), new(world.Right, y));
-        }
+        WorkspaceGrid.Draw(dc, world, major, minor);
         for (int i = 0; i < 16; i++)
         {
             var p = new Point(world.Left + i % 4 * world.Width / 4 + 12, world.Top + i / 4 * world.Height / 4 + 9);

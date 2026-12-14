@@ -87,7 +87,7 @@ internal partial class ThisPcIcon
         var list = new ListBox { BorderThickness = new(0), FontSize = 15, Background = Brushes.Transparent };
         list.SetResourceReference(ForegroundProperty, "DockText");
         foreach (var button in buttons.Where(links.ContainsKey).OrderBy(b => links[b].Label))
-            list.Items.Add(new ListBoxItem { Content = links[button].Label, Tag = button, Padding = new(10,7,10,7) });
+            list.Items.Add(new ListBoxItem { Content = links[button].Label, Tag = button, Padding = new(10,7,10,7), Cursor = Cursors.Hand });
         var shell = new DockPanel { Margin = new(14) };
         var heading = new TextBlock { Text = title, FontSize = 22, FontWeight = FontWeights.SemiBold, Margin = new(10,0,0,10) };
         DockPanel.SetDock(heading, Dock.Top);
@@ -113,9 +113,18 @@ internal partial class ThisPcIcon
                 else if (key == Key.F2) RenameShortcut(button);
             });
         }
-        list.MouseDoubleClick += (_, e) =>
+        ListBoxItem? pressed = null;
+        ListBoxItem? ItemAt(MouseButtonEventArgs e) =>
+            list.InputHitTest(e.GetPosition(list)) is DependencyObject hit
+                ? ItemsControl.ContainerFromElement(list, hit) as ListBoxItem : null;
+        list.PreviewMouseLeftButtonDown += (_, e) =>
+            pressed = e.ClickCount == 1 && Keyboard.Modifiers == ModifierKeys.None ? ItemAt(e) : null;
+        list.PreviewMouseLeftButtonUp += (_, e) =>
         {
-            if (e.OriginalSource is DependencyObject o && ItemsControl.ContainerFromElement(list, o) is ListBoxItem) Execute(Key.Enter);
+            var item = pressed;
+            pressed = null;
+            if (item != null && item.IsSelected && Keyboard.Modifiers == ModifierKeys.None && item == ItemAt(e))
+                list.Dispatcher.InvokeAsync(() => { if (window.IsVisible && item.IsSelected) Execute(Key.Enter); });
         };
         window.PreviewKeyDown += (_, e) =>
         {

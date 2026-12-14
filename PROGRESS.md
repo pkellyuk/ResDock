@@ -1,6 +1,6 @@
 # ResDock development status
 
-The stable release is v0.5.0. The prerelease is **2.0.0-preview.2**. Physical acceptance checks remain open. ROADMAP.md describes the intended features and acceptance checks.
+The stable release is v0.5.0. The prerelease is **2.0.0-preview.3**. Physical acceptance checks remain open. ROADMAP.md describes the intended features and acceptance checks.
 
 ## 0.6 recovery
 
@@ -58,7 +58,7 @@ Component and supervisor tests now use isolated Files history and desktop layout
 
 Measure-ResDock.ps1 recorded process CPU, working set, private bytes, handles, threads and display count in a brief local trial. This machine reported a single 3840 × 2160 screen. No working-day or multi-monitor result is inferred from this check.
 
-The full local run passed on 13 December 2026. Git diff whitespace checks passed. See [the hardware checklist](VALIDATION.md) before promoting this preview to stable.
+The Preview 3 local run passed on 14 December 2026, including the checks above, exit, desktop restoration, Start, work area, recovery, tray, packaged apps and LAN discovery. Both live preview probes matched 12 of 12 frames. CheckDock.ps1 passed under PowerShell 7 in STA mode. Run it with the dock closed and no other visible windows from the same PowerShell host, since it tests grouping and minimizing a single remaining window. See [the hardware checklist](VALIDATION.md) before promoting this preview to stable.
 
 ## Local hardware trial build
 

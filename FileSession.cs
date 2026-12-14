@@ -100,7 +100,9 @@ internal sealed partial class FileSession(string role, ComponentPipe? pipe) : ID
         var browser = new FileWindow(this);
         browsers.Add(browser);
         browser.Closed += (_, _) => browsers.Remove(browser);
-        if (browsers.Count > 1)
+        var key = FolderPlacement.Key(path, peer);
+        bool duplicate = browsers.Any(b => b != browser && b.PositionKey == key);
+        if ((duplicate || !browser.RestorePosition(key)) && browsers.Count > 1)
         {
             browser.WindowStartupLocation = WindowStartupLocation.Manual;
             var previous = browsers[^2];
@@ -109,8 +111,7 @@ internal sealed partial class FileSession(string role, ComponentPipe? pipe) : ID
         }
         browser.Show();
         browser.Navigate(path, peer);
-        browser.WindowState = WindowState.Normal;
-        browser.Activate();
+        browser.BringFolderForward();
     }
 
     internal bool HasDesktop => enabled.DesktopOverlay;

@@ -51,6 +51,7 @@ internal partial class FileView : UserControl, IDisposable
         iconTemplate = Items.ItemTemplate;
         spring.Tick += SpringTick;
         DragLeave += (_, _) => ClearDropHint();
+        Items.OpenItem += Open;
         Items.DragFiles += BeginFileDrag;
         Unloaded += (_, _) => EndSpring(false);
         SizeChanged += (_, _) =>
@@ -119,10 +120,12 @@ internal partial class FileView : UserControl, IDisposable
         }
     }
 
-    internal async void Navigate(string? folder, Peer? computer = null, bool remember = true)
+    internal async void Navigate(string? folder, Peer? computer = null, bool remember = true, bool restorePosition = true)
     {
         if (folder == RecycleBin.Location && computer != null) { Status.Text = "Recycle Bin is available only on this PC."; return; }
         preview?.Close();
+        if (revision > 0 && start == null && restorePosition && Host.Active == this)
+            Host.ChangeFolderPosition(folder, computer);
         if (remember && revision > 0 && (path != folder || peer?.Id != computer?.Id))
             { history.Push((path, peer)); forward.Clear(); }
         ForwardButton.IsEnabled = forward.Count > 0;
@@ -204,22 +207,16 @@ internal partial class FileView : UserControl, IDisposable
     }
     Selection Selected() => new(peer, InBin ? [] : Items.SelectedPaths);
     void Nearby(object sender, RoutedEventArgs e) => dock.Nearby(peer == null && Selected().Paths.Length > 0 ? Selected().Paths : null);
-    void Open(object sender, MouseButtonEventArgs e)
-    {
-        if (e.ChangedButton == MouseButton.Left && Keyboard.Modifiers == ModifierKeys.None && Hit(e.OriginalSource) is { } row) Open(row);
-    }
     void Open(Row row)
     {
         if (row.Deleted != null) { ShowDeleted(row); return; }
-        if (row.File.Folder)
+        var folder = row.File.Folder ? row.File.FullPath : peer == null ? FolderTarget(row.File.FullPath) : null;
+        if (folder != null)
         {
-            Navigate(row.File.FullPath, peer);
+            Host.BringFolderForward();
+            Navigate(folder, peer);
         }
-        else if (peer == null)
-        {
-            if (FolderTarget(row.File.FullPath) is string folder) Navigate(folder);
-            else DockWindow.Launch(row.File.FullPath);
-        }
+        else if (peer == null) DockWindow.Launch(row.File.FullPath);
         else dock.CopyFiles(peer, [row.File.FullPath], null, null);
     }
     Row? Hit(object sender) => sender is DependencyObject obj &&
