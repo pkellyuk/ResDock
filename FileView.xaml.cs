@@ -35,9 +35,6 @@ internal partial class FileView : UserControl, IDisposable
     readonly FileSession dock;
     string? path;
     Peer? peer;
-    sealed record PressedFile(Row Row, Point ScreenPoint);
-    PressedFile? pressed;
-    bool dragQueued;
     int revision;
     CancellationTokenSource? listing;
     static string HomePath => Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
@@ -52,9 +49,8 @@ internal partial class FileView : UserControl, IDisposable
         iconTemplate = Items.ItemTemplate;
         spring.Tick += SpringTick;
         DragLeave += (_, _) => ClearDropHint();
-        PreviewMouseLeftButtonUp += (_, _) => pressed = null;
-        Items.LostMouseCapture += (_, _) => pressed = null;
-        Unloaded += (_, _) => { pressed = null; EndSpring(false); };
+        Items.DragFiles += BeginFileDrag;
+        Unloaded += (_, _) => EndSpring(false);
         SizeChanged += (_, _) =>
         {
             Sidebar.Visibility = ActualWidth < 730 ? Visibility.Collapsed : Visibility.Visible;
@@ -123,7 +119,6 @@ internal partial class FileView : UserControl, IDisposable
 
     internal async void Navigate(string? folder, Peer? computer = null, bool remember = true)
     {
-        pressed = null;
         preview?.Close();
         if (remember && revision > 0 && (path != folder || peer?.Id != computer?.Id))
             { history.Push((path, peer)); forward.Clear(); }
@@ -190,11 +185,11 @@ internal partial class FileView : UserControl, IDisposable
     {
         if (path != "") Navigate(Path.GetDirectoryName(Destination) ?? "", peer);
     }
-    Selection Selected() => new(peer, Items.SelectedItems.Cast<Row>().Select(x => x.File.FullPath).ToArray());
+    Selection Selected() => new(peer, Items.SelectedPaths);
     void Nearby(object sender, RoutedEventArgs e) => dock.Nearby(peer == null && Selected().Paths.Length > 0 ? Selected().Paths : null);
     void Open(object sender, MouseButtonEventArgs e)
     {
-        if (Hit(e.OriginalSource) is { } row) Open(row);
+        if (e.ChangedButton == MouseButton.Left && Keyboard.Modifiers == ModifierKeys.None && Hit(e.OriginalSource) is { } row) Open(row);
     }
     void Open(Row row)
     {
@@ -211,32 +206,10 @@ internal partial class FileView : UserControl, IDisposable
     }
     Row? Hit(object sender) => sender is DependencyObject obj &&
         ItemsControl.ContainerFromElement(Items, obj) is ListBoxItem { DataContext: Row item } ? item : null;
-    void Press(object sender, MouseButtonEventArgs e)
+    void BeginFileDrag(string[] paths)
     {
-        pressed = dragged == null && e.ClickCount == 1 && Hit(e.OriginalSource) is Row row
-            ? new(row, Desktop.Pointer()) : null;
-    }
-    void Drag(object sender, MouseEventArgs e)
-    {
-        if (pressed is not { } gesture || dragQueued || dragged != null) return;
-        if (e.LeftButton != MouseButtonState.Pressed || !Shell.LeftDown) { pressed = null; return; }
-        // WPF also generates MouseMove when the layout changes under a stationary pointer.
-        var delta = PointFromScreen(Desktop.Pointer()) - PointFromScreen(gesture.ScreenPoint);
-        if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance &&
-            Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance) return;
-        // Exit the WPF input/hit-test callback before entering the native OLE loop.
-        dragQueued = true;
-        Dispatcher.InvokeAsync(() => BeginFileDrag(gesture), System.Windows.Threading.DispatcherPriority.Input);
-    }
-    void BeginFileDrag(PressedFile gesture)
-    {
-        dragQueued = false;
-        if (!ReferenceEquals(pressed, gesture)) return;
-        pressed = null;
-        if (!IsLoaded || !Shell.LeftDown || dragged != null || !Items.Items.Contains(gesture.Row)) return;
-        var selection = Items.SelectedItems.Contains(gesture.Row) ? Selected() : new Selection(peer, [gesture.Row.File.FullPath]);
-        if (Items.IsMouseCaptureWithin) Mouse.Capture(null);
-        if (!Shell.LeftDown) return;
+        if (dragged != null) return;
+        var selection = new Selection(peer, paths);
         dragged = (Guid.NewGuid(), selection);
         try
         {

@@ -23,6 +23,8 @@ static class Program
         if (args is ["--discovery-test"]) return LanTest.Advertise().GetAwaiter().GetResult();
         if (args is ["--desktop-restore-test"]) return FileViewTest.Restore();
         if (args is ["--supervisor-test"]) return ComponentTest.Supervisor();
+        if (args is ["--exit-test"]) return ExitTest.Run();
+        if (args is ["--exit-test-child", var exitRoot]) return ExitTest.Child(exitRoot);
         if (args is ["--widget-test"]) return WidgetTest.Run();
         if (args is ["--large-folder-test"]) return ComponentTest.LargeFolder().GetAwaiter().GetResult();
         if (args is ["--component-test"]) return ComponentTest.Run().GetAwaiter().GetResult();
@@ -49,7 +51,7 @@ static class Program
             try { Maintenance.Backup(Maintenance.Root); }
             catch (Exception ex) { Health.Log("dock", "backup failed " + ex.GetType().Name); }
         }
-        var app = new Application();
+        var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
         bool safe = !args.Contains("--smoke") && (args.Contains("--safe") || Health.SafeStart());
         var dock = args.Contains("--smoke") ? new DockWindow(new Pins(), new Preferences(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString()))) : new DockWindow(new Pins(), safe: safe);
         using var health = Health.Watch("dock", app.Dispatcher);
@@ -57,6 +59,7 @@ static class Program
         dock.Closed += (_, _) => listener.Unregister(null);
         if (args.Contains("--smoke")) Smoke.Attach(app, dock);
         var code = app.Run(dock);
+        dock.WaitForShutdown();
         if (!args.Contains("--smoke")) Health.Started();
         return code;
     }

@@ -46,7 +46,7 @@ internal partial class ThisPcIcon
         foreach (var stack in stacks) Board.Children.Remove(stack);
         stacks.Clear();
         bool enabled = stackMode is "type" or "date";
-        var shortcuts = links.Keys.Where(b => b != OpenDrives && b.Tag == null).ToArray();
+        var shortcuts = links.Keys.Where(IsShortcut).ToArray();
         foreach (var button in shortcuts) button.Visibility = enabled ? Visibility.Collapsed : Visibility.Visible;
         if (!enabled) return;
         ClearSelection();
@@ -104,7 +104,7 @@ internal partial class ThisPcIcon
         {
             if (key == Key.Escape) { window.Close(); return; }
             if (list.SelectedItem is not ListBoxItem { Tag: Button button } || !links.ContainsKey(button)) return;
-            if (key != Key.Enter && (button == OpenDrives || button.Tag != null)) return;
+            if (key != Key.Enter && !IsShortcut(button)) return;
             window.Close();
             Run(() =>
             {

@@ -16,15 +16,17 @@ public partial class DockWindow
         components.Apply(value, show);
     }
 
-    void StopExtras()
+    Task StopExtras()
     {
         overview?.Close();
         widgets?.Close();
         hoverView?.Close();
         search?.Close();
         Index.Dispose();
-        components?.Dispose();
+        var services = components;
         components = null;
+        services?.Dispose();
+        return services?.Stopped ?? Task.CompletedTask;
     }
 }
 
@@ -34,6 +36,8 @@ internal sealed partial class Components : IDisposable
     readonly Dictionary<string, Child> children = [];
     readonly Dictionary<string, long> failures = [];
     readonly HashSet<string> restarting = [];
+    readonly List<Task> stopping = [];
+    internal Task Stopped => Task.WhenAll(stopping);
     readonly DockWindow dock;
     readonly nint handle;
     readonly string? testRoot;
@@ -239,23 +243,37 @@ internal sealed partial class Components : IDisposable
         finally { restarting.Remove(role); }
     }
 
-    async Task Stop(string role)
+    Task Stop(string role)
     {
-        if (!children.Remove(role, out var child)) return;
+        if (!children.Remove(role, out var child)) return Task.CompletedTask;
         if (role is "files" or "desktop") drag.Clear();
         if (role == "transfer") copying = Guid.Empty;
-        child.Pipe.Dispose();
+        stopping.RemoveAll(task => task.IsCompleted);
+        var stop = StopChild(role, child);
+        stopping.Add(stop);
+        return stop;
+    }
+
+    // Pipe cancellation and the timeout must still run when the dispatcher exits.
+    static async Task StopChild(string role, Child child)
+    {
         using var process = child.Process;
         try
         {
-            await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            await Task.WhenAll(Task.Run(child.Pipe.Dispose), process.WaitForExitAsync())
+                .WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
         }
         catch (TimeoutException)
         {
             // Only the process launched and held by this supervisor.
-            try { process.Kill(); await process.WaitForExitAsync(); }
+            try
+            {
+                if (!process.HasExited) process.Kill();
+                await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(false);
+            }
             catch (Exception ex) { Health.Log(role, ex.GetType().Name); }
         }
+        catch (Exception ex) { Health.Log(role, ex.GetType().Name); }
     }
 
     public void Dispose()

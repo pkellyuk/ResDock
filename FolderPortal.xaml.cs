@@ -18,8 +18,6 @@ internal partial class FolderPortal : UserControl
     FileSystemWatcher? watcher;
     CancellationTokenSource? loading;
     Peer? peer;
-    FileView.Row? pressed;
-    Point origin;
     bool busy;
     internal FolderPortal(ThisPcIcon board, FileSession dock, PortalLayout layout)
     {
@@ -43,7 +41,7 @@ internal partial class FolderPortal : UserControl
         refresh.Tick += (_, _) => { refresh.Stop(); if (IsVisible && !busy) Refresh(); else Schedule(); };
         Loaded += (_, _) => Refresh();
         Unloaded += (_, _) => { refresh.Stop(); loading?.Cancel(); watcher?.Dispose(); watcher = null; };
-        Entries.PreviewMouseLeftButtonUp += (_, _) => pressed = null;
+        Entries.DragFiles += BeginFileDrag;
         DragLeave += (_, _) => Frame.SetResourceReference(Border.BorderBrushProperty, "DockRim");
     }
 
@@ -120,7 +118,7 @@ internal partial class FolderPortal : UserControl
         ItemsControl.ContainerFromElement(Entries, o) is ListBoxItem { DataContext: FileView.Row row } ? row : null;
     void OpenItem(object sender, MouseButtonEventArgs e)
     {
-        if (Hit(e.OriginalSource) is { } row) Open(row);
+        if (e.ChangedButton == MouseButton.Left && Keyboard.Modifiers == ModifierKeys.None && Hit(e.OriginalSource) is { } row) Open(row);
     }
     void Open(FileView.Row row)
     {
@@ -148,33 +146,20 @@ internal partial class FolderPortal : UserControl
         DockWindow.Add(menu, "Remove portal", () => board.RemovePortal(this));
         dock.ShowDockMenu(menu, row?.Name ?? Heading.Text);
     }
-    void Press(object sender, MouseButtonEventArgs e)
+    void BeginFileDrag(string[] paths)
     {
-        origin = Desktop.Pointer();
-        pressed = e.ClickCount == 1 ? Hit(e.OriginalSource) : null;
-    }
-    void MoveItem(object sender, MouseEventArgs e)
-    {
-        if (busy || pressed is not { } row || !Shell.LeftDown || e.LeftButton != MouseButtonState.Pressed ||
-            (Desktop.Pointer() - origin).Length < SystemParameters.MinimumHorizontalDragDistance) return;
-        pressed = null;
-        Dispatcher.InvokeAsync(() =>
+        if (busy || !Available) return;
+        busy = true;
+        var id = Guid.NewGuid();
+        var device = peer;
+        try
         {
-            if (busy || !IsLoaded || !Shell.LeftDown || !Available || !Entries.Items.Contains(row)) return;
-            if (Entries.IsMouseCaptureWithin) Mouse.Capture(null);
-            busy = true;
-            var id = Guid.NewGuid();
-            var device = peer;
-            try
-            {
-                string[] paths = [row.File.FullPath];
-                if (device != null) dock.StartRemoteDrag(id, device, paths);
-                using var guard = new FileDragGuard(new WindowInteropHelper(board).Handle);
-                DragDrop.DoDragDrop(Entries, FileView.SelectionData(id, device, paths), DragDropEffects.Copy);
-            }
-            catch (Exception ex) { Status.Text = ex.Message; }
-            finally { if (device != null) dock.EndRemoteDrag(id); busy = false; }
-        }, DispatcherPriority.Input);
+            if (device != null) dock.StartRemoteDrag(id, device, paths);
+            using var guard = new FileDragGuard(new WindowInteropHelper(board).Handle);
+            DragDrop.DoDragDrop(Entries, FileView.SelectionData(id, device, paths), DragDropEffects.Copy);
+        }
+        catch (Exception ex) { Status.Text = ex.Message; }
+        finally { if (device != null) dock.EndRemoteDrag(id); busy = false; }
     }
 
     internal void CopyInto(string[] paths)

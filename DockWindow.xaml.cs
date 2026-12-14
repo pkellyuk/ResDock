@@ -189,8 +189,23 @@ public partial class DockWindow : Window
                 try { SetSuppression(true); }
                 catch (Exception ex) { MessageBox.Show(ex.Message, "ResDock"); }
         };
-        Closed += (_, _) => { if (dragging != null) EndDrag(); timer.Stop(); settings?.Close(); StopExtras(); dodgeTimer.Stop(); SetSuppression(false); if (hook != 0) Desktop.UnhookWinEvent(hook); };
+        Closed += (_, _) =>
+        {
+            if (dragging != null) EndDrag();
+            timer.Stop();
+            settings?.Close();
+            dodgeTimer.Stop();
+            if (hook != 0) Desktop.UnhookWinEvent(hook);
+            var restore = guard == null ? Task.CompletedTask : Task.Run(guard.Dispose);
+            guard = null;
+            shutdown = Task.WhenAll(restore, StopExtras());
+        };
     }
+
+    // Keep the instance lock until the workers and Explorer helper have finished.
+    // Join them only after WPF has returned from its message loop.
+    Task shutdown = Task.CompletedTask;
+    internal void WaitForShutdown() => shutdown.GetAwaiter().GetResult();
 
     async void Refresh()
     {
@@ -435,7 +450,13 @@ public partial class DockWindow : Window
         Add(menu, "Windows Widgets", () => Send('W'));
         Add(menu, "Focus notification area", FocusTrayShortcut);
         menu.Items.Add(new Separator());
-        Add(menu, "Exit ResDock", Close);
+        Add(menu, "Exit ResDock", () =>
+        {
+            // Release the popup's capture while WPF's input thread is still running.
+            // Releasing it during dispatcher teardown can hang tablet enumeration.
+            Mouse.Capture(null);
+            Dispatcher.InvokeAsync(() => Application.Current.Shutdown(), DispatcherPriority.ContextIdle);
+        });
         ShowDockMenu(menu, null);
     }
 

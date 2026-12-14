@@ -5,7 +5,7 @@ The starting point is v0.5.0. Pairing and copying between two physical PCs have 
 ## Design commitments
 
 - Keep Explorer running. Preserve the user's original taskbar, desktop icon visibility and work areas. Leave Windows configuration alone. Every optional surface has an off switch and a keyboard exit.
-- Keep the default overlay sparse. Start with This PC, paired computers and shortcuts the user adds. Offer the actual Desktop folder as an optional view.
+- Keep the default overlay sparse. Start with This PC, Recycle Bin, paired computers and shortcuts the user adds. Offer the actual Desktop folder as an optional view.
 - Keep direct, mutually authenticated LAN connections. No SMB, cloud account or intermediate server. Pair once for account-accessible local drives. Keep discovery separate from trust and check trust on every operation.
 - Share interaction rules across desktop, dock, Files, search and paired PCs. Show the device and destination before a drop. Default to copy between machines. A failed copy must never remove its source.
 - Use the existing Windows 11, WPF and per-user Setup.exe stack. Keep one installer and use separate process roles where failures need containment.

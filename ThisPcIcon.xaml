@@ -56,10 +56,36 @@
     <TextBlock Text="{Binding}" Style="{StaticResource Caption}"/>
    </StackPanel>
    </DataTemplate>
+   <DataTemplate x:Key="RecycleBinIcon">
+    <StackPanel Style="{StaticResource Shadow}">
+     <Grid Width="48" Height="42">
+      <Grid.Resources>
+       <PathGeometry x:Key="RecycleArrow" Figures="M18.4 18 L21 13.5 Q24 8.5 27 13.5 L28.9 16.9 L31.4 15.5 L29.6 21.7 L23.4 20 L25.7 18.7 L24 15.8 L21.6 20 Z"/>
+      </Grid.Resources>
+      <Path Data="M6 6 L10 36 Q11 40 24 40 Q37 40 38 36 L42 6 Z" Stroke="#EAF8FF" StrokeThickness="1.4">
+       <Path.Fill>
+        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+         <GradientStop Color="#92BCDD"/><GradientStop Offset=".24" Color="#F3FCFF"/>
+         <GradientStop Offset=".7" Color="#CFEAFF"/><GradientStop Offset="1" Color="#7FA5CD"/>
+        </LinearGradientBrush>
+       </Path.Fill>
+      </Path>
+      <Ellipse Width="37" Height="9" VerticalAlignment="Top" Margin="0,1,0,0" Fill="#739DC6" Stroke="#F2FBFF" StrokeThickness="2"/>
+      <Path Fill="#1668BB" Data="{StaticResource RecycleArrow}"/>
+      <Path Fill="#1668BB" Data="{StaticResource RecycleArrow}">
+       <Path.RenderTransform><RotateTransform Angle="120" CenterX="24" CenterY="24"/></Path.RenderTransform>
+      </Path>
+      <Path Fill="#1668BB" Data="{StaticResource RecycleArrow}">
+       <Path.RenderTransform><RotateTransform Angle="240" CenterX="24" CenterY="24"/></Path.RenderTransform>
+      </Path>
+     </Grid>
+     <TextBlock Text="{Binding}" Style="{StaticResource Caption}"/>
+    </StackPanel>
+   </DataTemplate>
   </ResourceDictionary>
  </Window.Resources>
  <Canvas x:Name="Board" Background="Transparent" AllowDrop="True" Drop="Dropped" DragOver="DragOverBoard" PreviewMouseRightButtonUp="BoardMenu">
-  <Button x:Name="OpenDrives" AutomationProperties.Name="This PC" Content="This PC" ContentTemplate="{StaticResource ComputerIcon}">
-  </Button>
+  <Button x:Name="OpenDrives" AutomationProperties.Name="This PC" Content="This PC" ContentTemplate="{StaticResource ComputerIcon}"/>
+  <Button x:Name="OpenRecycleBin" AutomationProperties.Name="Recycle Bin" Content="Recycle Bin" ContentTemplate="{StaticResource RecycleBinIcon}"/>
  </Canvas>
 </Window>

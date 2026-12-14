@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -14,6 +15,7 @@ internal partial class ThisPcIcon : Window
 {
     internal record Link(string Path, string Label, double X, double Y);
     const string DevicePrefix = "device:";
+    const string RecycleBinPath = "shell:RecycleBinFolder";
     readonly Dictionary<string, Link> remembered = [];
     readonly FileSession dock;
     readonly string file;
@@ -55,12 +57,23 @@ internal partial class ThisPcIcon : Window
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { }
         var main = saved.FirstOrDefault(l => l?.Path == "") ?? new("", "This PC", 10, 10);
         if (Display == null) Attach(OpenDrives, main);
-        else Board.Children.Remove(OpenDrives);
+        else
+        {
+            Board.Children.Remove(OpenDrives);
+            Board.Children.Remove(OpenRecycleBin);
+        }
         foreach (var item in saved)
         {
             if (item is not { Path.Length: > 0, Label.Length: > 0 }) continue;
             if (item.Path.StartsWith(DevicePrefix, StringComparison.Ordinal)) remembered[item.Path] = item;
             else if (Path.IsPathFullyQualified(item.Path) && char.IsAsciiLetter(item.Path[0])) AddLink(item);
+        }
+        if (Display == null)
+        {
+            // On upgrade, keep the existing shortcuts and paired computers in their saved spots.
+            var bin = saved.FirstOrDefault(l => l?.Path == RecycleBinPath);
+            var location = bin == null ? FreeSpot(new(10, 10)) : new Point(bin.X, bin.Y);
+            Attach(OpenRecycleBin, new(RecycleBinPath, "Recycle Bin", location.X, location.Y));
         }
         UpdateDevices();
         LoadPortals();
@@ -161,8 +174,17 @@ internal partial class ThisPcIcon : Window
         MoveIcons(button);
     }
 
+    bool IsShortcut(Button button) =>
+        button != OpenDrives && button != OpenRecycleBin && button.Tag == null && links.ContainsKey(button);
+
     void Open(Button button)
     {
+        if (button == OpenRecycleBin)
+        {
+            var explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+            Process.Start(explorer, RecycleBinPath)?.Dispose();
+            return;
+        }
         if (button.Tag is Peer peer) { dock.Browse("", peer); return; }
         string path = links[button].Path;
         if (path == "" || Directory.Exists(path)) dock.Browse(path);
@@ -207,9 +229,11 @@ internal partial class ThisPcIcon : Window
         Save();
     }
 
-    Point FreeSpot(Point p)
+    Point FreeSpot(Point p, Button? except = null)
     {
-        for (int i = 0; i < links.Count && links.Values.Any(l => Math.Abs(l.X - p.X) < 100 && Math.Abs(l.Y - p.Y) < 98); i++)
+        var occupied = links.Where(pair => pair.Key != except).Select(pair => pair.Value).Concat(remembered.Values);
+        var slots = Math.Ceiling(Width / 104) * Math.Ceiling(Height / 102);
+        for (int i = 0; i < slots && occupied.Any(l => Math.Abs(l.X - p.X) < 100 && Math.Abs(l.Y - p.Y) < 98); i++)
         {
             p.Y += 102;
             if (p.Y + 100 > Height) { p.Y = 10; p.X += 104; }
@@ -241,7 +265,7 @@ internal partial class ThisPcIcon : Window
                 });
                 Add("Manage devices", () => dock.Nearby());
             }
-            else if (button != OpenDrives)
+            else if (IsShortcut(button))
             {
                 Add("Open file location", () => dock.Browse(Path.GetDirectoryName(item.Path) ?? ""));
                 Add("Copy", () => Clipboard.SetFileDropList(new System.Collections.Specialized.StringCollection { item.Path }));
@@ -252,10 +276,10 @@ internal partial class ThisPcIcon : Window
                 Add("Rename shortcut", () => RenameShortcut(button));
                 Add("Remove shortcut", () => RemoveShortcuts([button]));
             }
-            else Add("Reset position", () => { Position(button, new(10, 10)); Save(); });
+            else Add("Reset position", () => { Position(button, FreeSpot(new(10, 10), button)); Save(); });
             menu.Items.Add(new Separator());
         }
-        var selected = selection.Where(b => b != OpenDrives && b.Tag == null).ToArray();
+        var selected = selection.Where(IsShortcut).ToArray();
         if (selected.Length > 1 && (button == null || selection.Contains(button)))
         {
             Add($"Copy {selected.Length} items", () =>
@@ -317,14 +341,18 @@ internal partial class ThisPcIcon : Window
 
     void DragOverBoard(object sender, DragEventArgs e)
     {
-        e.Effects = Pins.Effect(e.Data, e.AllowedEffects);
-        if (TargetAt(e.GetPosition(Board)) != null && (e.Effects != DragDropEffects.None || FileView.HasSelection(e.Data)))
-            e.Effects = e.AllowedEffects & DragDropEffects.Copy;
         e.Handled = true;
+        var point = e.GetPosition(Board);
+        if (OverRecycleBin(point)) { e.Effects = DragDropEffects.None; return; }
+        e.Effects = Pins.Effect(e.Data, e.AllowedEffects);
+        if (TargetAt(point) != null && (e.Effects != DragDropEffects.None || FileView.HasSelection(e.Data)))
+            e.Effects = e.AllowedEffects & DragDropEffects.Copy;
     }
+    static Rect IconBounds(Button button) => new(Canvas.GetLeft(button), Canvas.GetTop(button), button.Width, button.Height);
+    bool OverRecycleBin(Point point) => Display == null && IconBounds(OpenRecycleBin).Contains(point);
     Button? TargetAt(Point point, Button? except = null) => links.Keys.FirstOrDefault(b =>
-        b.Visibility == Visibility.Visible && b != except && b != OpenDrives && new Rect(Canvas.GetLeft(b), Canvas.GetTop(b), b.Width, b.Height).Contains(point) &&
-        (b.Tag is Peer || Directory.Exists(links[b].Path)));
+        b.Visibility == Visibility.Visible && b != except && IconBounds(b).Contains(point) &&
+        (b.Tag is Peer || IsShortcut(b) && Directory.Exists(links[b].Path)));
 
     void CopyTo(Button target, string[] paths)
     {

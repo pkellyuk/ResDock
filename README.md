@@ -16,9 +16,13 @@ Explorer still owns the shell, tray and taskbar. ResDock sits above the selected
 
 ## Desktop and nearby files
 
-Both options start off. Use **⋮ → Dock settings** and save changes. The desktop icon and sharing service can run independently.
+Both options start off. Use **⋮ → Dock settings** and save changes. The desktop and sharing service can run independently.
 
-**Show This PC on the ResDock desktop** starts with a movable This PC icon at the top left of the primary screen. Click it to browse local drives. Choose **Desktop** in the browser for your Desktop and Public Desktop files. A helper temporarily hides the native Explorer icon view. It restores only a view it actually hid when ResDock exits or the owner process dies. Explorer keeps running. No Explorer, registry, SMB or firewall settings are changed. If the Windows icons were already hidden, they stay hidden. Killing both the helper and ResDock can prevent restoration.
+**Show This PC and Recycle Bin on the ResDock desktop** adds two movable icons to the primary screen. Click **This PC** to browse local drives or **Recycle Bin** to review and restore deleted items in Windows. The bin opens on click and rejects drops. Choose **Desktop** in the browser for your Desktop and Public Desktop files.
+
+A helper temporarily hides the native Explorer icon view. It restores only a view it actually hid when ResDock exits or the owner process dies. Explorer keeps running. No Explorer, registry, SMB or firewall settings are changed. If the Windows icons were already hidden, they stay hidden. Killing both the helper and ResDock can prevent restoration.
+
+In Files and desktop folder portals, drag from empty space or a side margin to draw a box around files and folders. Hold Ctrl to add another box, Ctrl-click to toggle individual items, or Shift-click to select a range. Drag any selected item to copy the group. Click empty space to clear the selection.
 
 Right-click the ResDock desktop to add file and folder shortcuts, create a folder, paste a shortcut or arrange icons. You can also drag local items onto empty desktop space. Shortcut positions and labels are stored in %LOCALAPPDATA%\ResDock\desktop.json. Removing a ResDock shortcut leaves its target intact. Right-click an item in the file browser for more actions. **Create shortcut here** writes a Windows .lnk file to the current local folder. Ctrl+F filters the current folder.
 

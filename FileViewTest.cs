@@ -1,4 +1,6 @@
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Runtime.InteropServices;
 using System.Windows.Media;
@@ -114,6 +116,45 @@ internal static class FileViewTest
         await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(8));
     }
 
+    static void CheckSelection(FileList list, string mode, Action<bool,string> check)
+    {
+        list.UpdateLayout();
+        Rect Bounds(int i)
+        {
+            var item = (ListBoxItem)list.ItemContainerGenerator.ContainerFromIndex(i);
+            return new Rect(item.TranslatePoint(default, list), item.RenderSize);
+        }
+        var folder = Bounds(1);
+        var file = Bounds(2);
+        var both = Rect.Union(folder, file);
+        both.Inflate(-3, -3);
+        list.SelectBox(both, []);
+        check(list.SelectionMode == SelectionMode.Extended && list.SelectedPaths.Length == 2 &&
+            list.SelectedItems.Cast<FileView.Row>().Any(r => r.File.Folder) &&
+            list.SelectedItems.Cast<FileView.Row>().Any(r => !r.File.Folder), mode + " selects a folder and file together");
+        file.Inflate(-3, -3);
+        list.SelectBox(file, []);
+        check(list.SelectedItems.Count == 1 && list.SelectedItem == list.Items[2], mode + " shrinks selection");
+        list.SelectBox(file, [(FileView.Row)list.Items[0]]);
+        check(list.SelectedItems.Count == 2 && list.SelectedItems.Contains(list.Items[0]), mode + " additive selection");
+        if (mode == "Icons")
+        {
+            var item = (ListBoxItem)list.ItemContainerGenerator.ContainerFromIndex(2);
+            bool MouseEvent(UIElement target, RoutedEvent kind)
+            {
+                var e = new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left) { RoutedEvent = kind };
+                target.RaiseEvent(e);
+                return e.Handled;
+            }
+            check(MouseEvent(item, Mouse.PreviewMouseDownEvent) && list.SelectedPaths.Length == 2, "pressing a selected file preserves the group for dragging");
+            MouseEvent(list, Mouse.PreviewMouseUpEvent);
+            check(!list.IsMouseCaptured && list.SelectedItem == list.Items[2] && list.SelectedItems.Count == 1, "release without dragging selects one file");
+            check(MouseEvent(list, Mouse.PreviewMouseDownEvent) && list.SelectedItems.Count == 0, "pressing empty space starts a new box selection");
+            MouseEvent(list, Mouse.PreviewMouseUpEvent);
+        }
+        list.UnselectAll();
+    }
+
     internal static int Run()
     {
         var root = Directory.CreateTempSubdirectory("ResDock-files-test-");
@@ -180,34 +221,52 @@ internal static class FileViewTest
                 }
                 await CheckLiveSearch(root, dock, Check);
                 File.AppendAllText(log, $"Desktop view found: {Desktop.IconView().Handle != 0}\n");
+                static Rect Tile(Button b) => new(Canvas.GetLeft(b), Canvas.GetTop(b), b.Width, b.Height);
                 string layout = Path.Combine(root.FullName, "desktop.json");
                 var panel = new ThisPcIcon(session, layout);
+                Check(panel.OpenRecycleBin.Content as string == "Recycle Bin" && panel.Board.Children.Contains(panel.OpenRecycleBin) &&
+                    !Tile(panel.OpenRecycleBin).IntersectsWith(Tile(panel.OpenDrives)), "Recycle Bin starts clear of This PC");
+                var occupied = Tile(panel.OpenRecycleBin);
+                string legacyLayout = Path.Combine(root.FullName, "legacy-desktop.json");
+                File.WriteAllText(legacyLayout, System.Text.Json.JsonSerializer.Serialize(new[] {
+                    new ThisPcIcon.Link("", "This PC", 10, 10), new ThisPcIcon.Link(dir.FullName, dir.Name, occupied.X, occupied.Y)
+                }));
+                var legacy = new ThisPcIcon(session, legacyLayout);
+                var existing = legacy.Board.Children.OfType<Button>().Single(b => b.ToolTip as string == dir.FullName);
+                Check(Tile(existing) == occupied && !Tile(legacy.OpenRecycleBin).IntersectsWith(occupied) &&
+                    !Tile(legacy.OpenRecycleBin).IntersectsWith(Tile(legacy.OpenDrives)), "Recycle Bin finds free space around saved icons");
+                legacy.Close();
                 panel.Position(panel.OpenDrives, new Point(175, 160));
+                panel.Position(panel.OpenRecycleBin, new Point(175, 30));
                 panel.Pin(dir.FullName);
                 panel.Close();
+                var secondary = new ThisPcIcon(session, layout, new Desktop.Display("Test", new(0, 0, 800, 600), new(0, 0, 800, 600), false, 1));
+                Check(!secondary.Board.Children.Contains(secondary.OpenRecycleBin), "secondary desktop omits Recycle Bin even with a saved position");
+                secondary.Close();
                 panel = new ThisPcIcon(session, layout);
-                Check(System.Windows.Controls.Canvas.GetLeft(panel.OpenDrives) == 175 && panel.Board.Children.Count == 2,
-                    "desktop placement and shortcut survive reload");
+                Check(Canvas.GetLeft(panel.OpenDrives) == 175 && Tile(panel.OpenRecycleBin).Location == new Point(175, 30) &&
+                    panel.Board.Children.Count == 3, "This PC, Recycle Bin and shortcut survive reload");
                 panel.Show();
-                var shortcut = panel.Board.Children.OfType<System.Windows.Controls.Button>().Single(b => b != panel.OpenDrives);
+                var shortcut = panel.Board.Children.OfType<Button>().Single(b => b != panel.OpenDrives && b != panel.OpenRecycleBin);
                 panel.StackBy("type");
-                Check(shortcut.Visibility == Visibility.Collapsed, "type stack hides individual shortcuts");
+                Check(shortcut.Visibility == Visibility.Collapsed && panel.OpenRecycleBin.IsVisible, "type stack hides shortcuts and keeps Recycle Bin visible");
                 panel.StackBy("");
-                panel.RemoveShortcuts([shortcut]);
-                Check(panel.Board.Children.Count == 1 && dir.Exists, "removing shortcut preserves target");
+                panel.RemoveShortcuts([panel.OpenRecycleBin, shortcut]);
+                Check(panel.Board.Children.Count == 2 && panel.Board.Children.Contains(panel.OpenRecycleBin) && dir.Exists,
+                    "removing shortcuts preserves Recycle Bin and the target folder");
                 panel.UndoRemoval();
-                Check(panel.Board.Children.Count == 2 && ThisPcIcon.Snap(new(111, 108)) == new Point(114, 112), "undo shortcut removal and grid alignment");
+                Check(panel.Board.Children.Count == 3 && ThisPcIcon.Snap(new(111, 108)) == new Point(114, 112), "undo shortcut removal and grid alignment");
                 Check(Desktop.Displays().Any(d => d.Primary && d.Scale > 0), "primary monitor and scaling");
                 panel.ToggleWidgets(new(100, 100));
                 for (int i = 0; i < 50 && panel.Widgets!.Memory.Text == "Memory"; i++) await Task.Delay(70);
                 Check(panel.Widgets!.Memory.Text.Contains("RAM") && panel.Widgets.Ram.Value > 0, "resource widget reads memory");
                 panel.ToggleWidgets(default);
-                panel.OpenDrives.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                panel.OpenDrives.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 var shell = app.Windows.OfType<FileWindow>().Single();
                 var browser = shell.Active;
                 for (int i = 0; i < 60 && browser.Items.ItemsSource == null; i++) await Task.Delay(50);
                 Check(panel.IsVisible && browser.Location.Text.Trim() == "This PC" && browser.Items.Items.Count > 0,
-                    "single desktop icon opens ResDock drive list");
+                    "This PC opens ResDock drive list");
                 var handle = new WindowInteropHelper(panel).Handle;
                 var overview = new WindowOverview(dock, [new AppWindow(new WindowInteropHelper(shell).Handle,
                     (uint)Environment.ProcessId, Environment.ProcessPath!, "Test window")], false);
@@ -264,6 +323,12 @@ internal static class FileViewTest
                 browser.Navigate(dir.FullName);
                 for (int i = 0; i < 60 && browser.Items.Items.Count == 0; i++) await Task.Delay(50);
                 Check(browser.Items.Items.Count == 3, browser.Status.Text);
+                foreach (var mode in new[] { "Icons", "List", "Details", "Columns" })
+                {
+                    browser.SetView(mode, false);
+                    CheckSelection(browser.Items, mode, Check);
+                }
+                browser.SetView("Icons", false);
                 browser.Query.Text = "Music";
                 Check(browser.Items.Items.Count == 1, "filter files by name");
                 browser.Query.Clear();
@@ -362,6 +427,7 @@ internal static class FileViewTest
                 var portal = panel.Portals.Single();
                 for (int i = 0; i < 60 && portal.Entries.Items.Count != 3; i++) await Task.Delay(50);
                 Check(portal.Entries.Items.Count == 3, "portal lists local folder");
+                CheckSelection(portal.Entries, "Portal", Check);
                 File.WriteAllText(Path.Combine(dir.FullName, "added.txt"), "change");
                 for (int i = 0; i < 70 && portal.Entries.Items.Count != 4; i++) await Task.Delay(50);
                 Check(portal.Entries.Items.Count == 4, "portal follows filesystem changes");
@@ -404,16 +470,16 @@ internal static class FileViewTest
                 devices.Close();
                 var computers = new ThisPcIcon(session, layout);
                 computers.Show();
-                var device = computers.Board.Children.OfType<System.Windows.Controls.Button>().Single(b => b.Tag is Peer);
+                var device = computers.Board.Children.OfType<Button>().Single(b => b.Tag is Peer);
                 Check(device.Content as string == "CYLON" && device.ContentTemplate == computers.OpenDrives.ContentTemplate,
                     "paired computer uses This PC artwork and its own name");
-                Check(System.Windows.Controls.Canvas.GetTop(device) > 10, "device placed clear of existing shortcut");
+                Check(Canvas.GetTop(device) > 10, "device placed clear of existing shortcut");
                 computers.Position(device, new Point(330, 12));
                 computers.Save();
                 computers.UpdateDevices();
-                device = computers.Board.Children.OfType<System.Windows.Controls.Button>().Single(b => b.Tag is Peer);
-                Check(System.Windows.Controls.Canvas.GetLeft(device) == 330, "paired icon retains its position");
-                device.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                device = computers.Board.Children.OfType<Button>().Single(b => b.Tag is Peer);
+                Check(Canvas.GetLeft(device) == 330, "paired icon retains its position");
+                device.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 var remote = app.Windows.OfType<FileWindow>().Single(v => v.Remote).Active;
                 for (int i = 0; i < 80 && remote.Items.ItemsSource == null; i++) await Task.Delay(50);
                 Check(remote.Heading.Text == "CYLON" && remote.Items.Items.Count > 0, "paired desktop icon opens remote drives");
@@ -446,7 +512,7 @@ internal static class FileViewTest
                 Check(pairedPortal.Entries.Items.Count == 0, "unpair clears remote portal");
                 computers.RemovePortal(pairedPortal);
                 computers.UpdateDevices();
-                Check(computers.Board.Children.Count == 2, "unpair removes device icon");
+                Check(computers.Board.Children.Count == 3 && computers.OpenRecycleBin.IsVisible, "unpair removes device icon and keeps Recycle Bin");
                 computers.Close();
                 shell.Close();
                 session.Dispose();

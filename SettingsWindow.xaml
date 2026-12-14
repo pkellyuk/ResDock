@@ -9,8 +9,8 @@
  <ScrollViewer VerticalScrollBarVisibility="Auto">
  <StackPanel Margin="24,16,24,22">
   <TextBlock Text="Desktop and sharing" FontSize="19" FontWeight="SemiBold"/>
-  <CheckBox x:Name="Overlay" Content="Show This PC on the ResDock desktop"/>
-  <TextBlock Style="{StaticResource Hint}" Text="Start with This PC. Drag icons to arrange them or right-click to add shortcuts. Exit to restore the original view."/>
+  <CheckBox x:Name="Overlay" Content="Show This PC and Recycle Bin on the ResDock desktop"/>
+  <TextBlock Style="{StaticResource Hint}" Text="Drag icons to arrange them or right-click to add shortcuts. Exit to restore the original view."/>
   <CheckBox x:Name="Sharing" Content="Enable nearby file sharing on my LAN"/>
   <TextBlock Style="{StaticResource Hint}" Text="Use on trusted networks only. Advertises your PC name and device ID. After saving, open ⋮ → Nearby devices to pair."/>
   <Separator Margin="0,14,0,10"/>

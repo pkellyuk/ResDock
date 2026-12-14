@@ -87,7 +87,7 @@ internal partial class ThisPcIcon
 
     internal void RemoveShortcuts(IEnumerable<Button> buttons)
     {
-        var targets = buttons.Where(b => links.ContainsKey(b) && b != OpenDrives && b.Tag == null).ToArray();
+        var targets = buttons.Where(IsShortcut).ToArray();
         if (targets.Length == 0) return;
         removed.Push(targets.Select(b => links[b]).ToArray());
         foreach (var b in targets)
@@ -148,13 +148,15 @@ internal partial class ThisPcIcon
         {
             if (!moved) return;
             var point = Mouse.GetPosition(Board);
-            if (released && dock.AtPointer() is { } other && other != this &&
-                originals.Keys.All(b => b != OpenDrives && b.Tag == null && links.ContainsKey(b)))
+            bool shortcuts = originals.Keys.All(IsShortcut);
+            if (!originals.ContainsKey(OpenRecycleBin) && OverRecycleBin(point)) released = false;
+            if (released && shortcuts && dock.AtPointer() is { } other && other != this)
             {
                 foreach (var (b, p) in originals) { Panel.SetZIndex(b, 0); Position(b, p); }
                 Run(() =>
                 {
                     var dest = other.PointFromScreen(Desktop.Pointer());
+                    if (other.OverRecycleBin(dest)) return;
                     foreach (var (b, p) in originals)
                     {
                         var location = other.FreeSpot(dest + (p - start));
@@ -166,9 +168,9 @@ internal partial class ThisPcIcon
                 return;
             }
             var target = TargetAt(point, button);
-            bool copy = target != null && !originals.ContainsKey(target) && originals.Keys.All(b => b != OpenDrives && b.Tag == null);
+            bool copy = shortcuts && target != null && !originals.ContainsKey(target);
             var portal = Portals.LastOrDefault(p => new Rect(p.Layout.X, p.Layout.Y, p.Width, p.Height).Contains(point));
-            bool intoPortal = portal != null && originals.Keys.All(b => b != OpenDrives && b.Tag == null);
+            bool intoPortal = shortcuts && portal != null;
             foreach (var (b, p) in originals)
             {
                 if (!links.TryGetValue(b, out var link)) continue;
@@ -187,7 +189,7 @@ internal partial class ThisPcIcon
             if (moved || toggle) return;
             ClearSelection();
             Choose(button, true);
-            Open(button);
+            Run(() => Open(button));
         };
     }
 }
