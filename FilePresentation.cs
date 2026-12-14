@@ -22,6 +22,7 @@ internal partial class FileView
 
     IEnumerable<(string Label, string? Target)> Ancestors()
     {
+        if (InBin) { yield return ("Recycle Bin", RecycleBin.Location); yield break; }
         if (path == null) { yield return ("Desktop", null); yield break; }
         if (path.Length == 0) yield break;
         var root = Path.GetPathRoot(path)!;
@@ -59,7 +60,7 @@ internal partial class FileView
 
     void EditPath(object sender, RoutedEventArgs e)
     {
-        Address.Text = Destination;
+        Address.Text = InBin ? "Recycle Bin" : Destination;
         Address.Visibility = Visibility.Visible;
         Address.Focus();
         Address.SelectAll();
@@ -70,6 +71,8 @@ internal partial class FileView
         try
         {
             string target = Address.Text.Trim().Trim('"');
+            if (peer == null && target.Equals("Recycle Bin", StringComparison.OrdinalIgnoreCase))
+            { Items.Focus(); Navigate(RecycleBin.Location); return; }
             if (target.Length > 0)
             {
                 if (target.Length == 2 && target[1] == ':') target += "\\";
@@ -85,7 +88,7 @@ internal partial class FileView
 
     internal void Present(Row[] rows)
     {
-        var mode = dock.Library.Views.GetValueOrDefault(FolderKey, "Icons");
+        var mode = dock.Library.Views.GetValueOrDefault(FolderKey, InBin ? "Details" : "Icons");
         if (rows.Length > 1200 && mode == "Icons") mode = "Details";
         SetView(mode, false);
         Items.ItemsSource = rows;
@@ -102,8 +105,8 @@ internal partial class FileView
         Items.ItemsPanel = mode == "Icons" ? iconPanel : (ItemsPanelTemplate)FindResource("VirtualRows");
         Items.ItemTemplate = mode == "Icons" ? iconTemplate : (DataTemplate)FindResource(mode == "Details" ? "DetailsRow" : "ListRow");
         SortBar.Visibility = mode == "Details" ? Visibility.Visible : Visibility.Collapsed;
-        FolderColumn.Visibility = mode == "Columns" ? Visibility.Visible : Visibility.Collapsed;
-        if (mode == "Columns") LoadSiblings();
+        FolderColumn.Visibility = mode == "Columns" && !InBin ? Visibility.Visible : Visibility.Collapsed;
+        if (mode == "Columns" && !InBin) LoadSiblings();
         if (save)
         {
             dock.Library.Views[FolderKey] = mode;
@@ -154,13 +157,17 @@ internal partial class FileView
         });
         dock.ShowDockMenu(menu, "View");
     }
-    void Inspect(object sender, SelectionChangedEventArgs e) => UpdateInspector();
+    void Inspect(object sender, SelectionChangedEventArgs e)
+    {
+        RestoreButton.IsEnabled = InBin && Items.SelectedItems.Count > 0;
+        UpdateInspector();
+    }
     void UpdateInspector()
     {
         if (!Inspector.IsVisible) return;
         var row = Items.SelectedItem as Row;
         InspectIcon.Content = row;
-        InspectText.Text = row == null ? "Select an item" :
+        InspectText.Text = row == null ? "Select an item" : row.Deleted != null ? DeletedDetails(row) :
             $"{row.Name}\n\n{row.Detail}\n{row.When}\n\n{peer?.Name ?? "This PC"}\n{row.File.FullPath}";
     }
 }

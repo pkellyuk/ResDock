@@ -21,12 +21,22 @@ internal static class Shell
         [FieldOffset(12)] public uint Flags;
     }
 
+    static Input Press(ushort code, bool up = false) =>
+        new() { Type = 1, Key = code, Flags = (up ? 2u : 0) | (code == 91 ? 1u : 0) };
+
+    static bool ModifierDown => GetAsyncKeyState(16) < 0 || GetAsyncKeyState(17) < 0 ||
+        GetAsyncKeyState(18) < 0 || GetAsyncKeyState(91) < 0 || GetAsyncKeyState(92) < 0;
+
+    internal static void DismissPanel(nint panel)
+    {
+        // Escape only dismisses. A second Windows key could reopen Start.
+        if (!ModifierDown && Desktop.GetForegroundWindow() == panel)
+            SendInput(2, [Press(0x1B), Press(0x1B, true)], Marshal.SizeOf<Input>());
+    }
+
     public static bool Shortcut(char key = '\0')
     {
-        int[] modifiers = [16, 17, 18, 91, 92];
-        if (modifiers.Any(k => GetAsyncKeyState(k) < 0)) return false;
-        static Input Press(ushort code, bool up = false) =>
-            new() { Type = 1, Key = code, Flags = (up ? 2u : 0) | (code == 91 ? 1u : 0) };
+        if (ModifierDown) return false;
         Input[] sequence = key == 0 ? [Press(91), Press(91, true)] :
             [Press(91), Press(key), Press(key, true), Press(91, true)];
         return SendInput((uint)sequence.Length, sequence, Marshal.SizeOf<Input>()) == sequence.Length;

@@ -81,7 +81,7 @@ internal partial class FileView
     {
         var device = peer;
         var rows = Items.SelectedItems.Cast<Row>().Select(r => r.File).ToArray();
-        if (path == "" || rows.Length == 0) return;
+        if (InBin || path == "" || rows.Length == 0) return;
         var pattern = Microsoft.VisualBasic.Interaction.InputBox("Use {name} for the original name and {n} for a number.\nFile extensions are preserved.", "Batch rename", "{n} - {name}").Trim();
         if (pattern.Length == 0) return;
         try
@@ -101,7 +101,7 @@ internal partial class FileView
         var selection = Selected();
         if (!Host.SplitVisible || selection.Paths.Length == 0 || path == "") { Status.Text = "Open split view and select items inside a folder."; return; }
         var target = Host.OtherPane();
-        if (target.Folder == "" || target.Items.ItemsSource == null) { Status.Text = "Choose a destination folder in the other pane."; return; }
+        if (target.InBin || target.Folder == "" || target.Items.ItemsSource == null) { Status.Text = "Choose a destination folder in the other pane."; return; }
         var device = target.Device;
         var folder = target.Destination;
         if (move && device?.Id == selection.Peer?.Id && selection.Paths.Any(p => string.Equals(Path.GetDirectoryName(p), folder, StringComparison.OrdinalIgnoreCase)))

@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text.Json;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -15,7 +14,6 @@ internal partial class ThisPcIcon : Window
 {
     internal record Link(string Path, string Label, double X, double Y);
     const string DevicePrefix = "device:";
-    const string RecycleBinPath = "shell:RecycleBinFolder";
     readonly Dictionary<string, Link> remembered = [];
     readonly FileSession dock;
     readonly string file;
@@ -28,6 +26,7 @@ internal partial class ThisPcIcon : Window
         file = layout ?? Path.Combine(dock.DataRoot,
             display == null ? "desktop.json" : $"desktop-{display.Key}.json");
         EnableSelection();
+        PreviewMouseDown += (_, _) => Desktop.DismissStart();
         ResizeBoard();
         SourceInitialized += (_, _) =>
         {
@@ -71,9 +70,9 @@ internal partial class ThisPcIcon : Window
         if (Display == null)
         {
             // On upgrade, keep the existing shortcuts and paired computers in their saved spots.
-            var bin = saved.FirstOrDefault(l => l?.Path == RecycleBinPath);
+            var bin = saved.FirstOrDefault(l => l?.Path == RecycleBin.Location);
             var location = bin == null ? FreeSpot(new(10, 10)) : new Point(bin.X, bin.Y);
-            Attach(OpenRecycleBin, new(RecycleBinPath, "Recycle Bin", location.X, location.Y));
+            Attach(OpenRecycleBin, new(RecycleBin.Location, "Recycle Bin", location.X, location.Y));
         }
         UpdateDevices();
         LoadPortals();
@@ -179,12 +178,7 @@ internal partial class ThisPcIcon : Window
 
     void Open(Button button)
     {
-        if (button == OpenRecycleBin)
-        {
-            var explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
-            Process.Start(explorer, RecycleBinPath)?.Dispose();
-            return;
-        }
+        if (button == OpenRecycleBin) { dock.Browse(RecycleBin.Location); return; }
         if (button.Tag is Peer peer) { dock.Browse("", peer); return; }
         string path = links[button].Path;
         if (path == "" || Directory.Exists(path)) dock.Browse(path);
@@ -256,6 +250,7 @@ internal partial class ThisPcIcon : Window
             var item = links[button];
             title = item.Label;
             Add("Open", () => Open(button));
+            if (button == OpenRecycleBin) Add("Empty Recycle Bin…", () => RecycleBin.Empty(this, dock.RefreshBin));
             if (button.Tag is Peer peer)
             {
                 Add("Send files…", () =>

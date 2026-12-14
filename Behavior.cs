@@ -89,6 +89,12 @@ static partial class Desktop
         return new Rect(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top);
     }
 
+    internal static void DismissStart()
+    {
+        // The overlay refuses activation, so Start never gets the usual focus loss.
+        if (Panel() != null) Shell.DismissPanel(lastPanelCandidate);
+    }
+
     internal static Point Pointer() => GetCursorPos(out var p) ? new(p.X, p.Y) : new(-1, -1);
 
     internal static bool Obstructs(nint h, Rect footprint)

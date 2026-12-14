@@ -18,7 +18,9 @@ Explorer still owns the shell, tray and taskbar. ResDock sits above the selected
 
 Both options start off. Use **⋮ → Dock settings** and save changes. The desktop and sharing service can run independently.
 
-**Show This PC and Recycle Bin on the ResDock desktop** adds two movable icons to the primary screen. Click **This PC** to browse local drives or **Recycle Bin** to review and restore deleted items in Windows. The bin opens on click and rejects drops. Choose **Desktop** in the browser for your Desktop and Public Desktop files.
+**Show This PC and Recycle Bin on the ResDock desktop** adds two movable icons to the primary screen. Click **This PC** to browse local drives. Choose **Desktop** in the browser for your Desktop and Public Desktop files.
+
+Click **Recycle Bin** to review deleted files and folders in ResDock Files. Details view shows the original location and date deleted. Select one or more items and choose **Restore selected** to return them to their original locations. Right-click the desktop icon and choose **Empty Recycle Bin…** to permanently remove all recycled items on this PC after confirmation. The bin rejects drops.
 
 A helper temporarily hides the native Explorer icon view. It restores only a view it actually hid when ResDock exits or the owner process dies. Explorer keeps running. No Explorer, registry, SMB or firewall settings are changed. If the Windows icons were already hidden, they stay hidden. Killing both the helper and ResDock can prevent restoration.
 

@@ -22,6 +22,7 @@ static class Program
         if (args is ["--pin-probe", var id] && Guid.TryParse(id, out var probe)) return DropTest.Signal(probe);
         if (args is ["--discovery-test"]) return LanTest.Advertise().GetAwaiter().GetResult();
         if (args is ["--desktop-restore-test"]) return FileViewTest.Restore();
+        if (args is ["--start-test"]) return FileViewTest.StartMenu();
         if (args is ["--supervisor-test"]) return ComponentTest.Supervisor();
         if (args is ["--exit-test"]) return ExitTest.Run();
         if (args is ["--exit-test-child", var exitRoot]) return ExitTest.Child(exitRoot);

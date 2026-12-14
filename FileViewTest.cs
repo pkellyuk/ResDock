@@ -43,6 +43,43 @@ internal static class FileViewTest
         return false;
     }
 
+    // Opt-in because this check opens the real Windows Start menu.
+    internal static int StartMenu()
+    {
+        var log = Path.Combine(Path.GetTempPath(), "ResDock-start-test.txt");
+        var app = new Application();
+        using var session = new FileSession("test", null);
+        var root = Directory.CreateTempSubdirectory("ResDock-start-");
+        var panel = new ThisPcIcon(session, Path.Combine(root.FullName, "desktop.json"));
+        panel.ContentRendered += async (_, _) =>
+        {
+            try
+            {
+                if (Desktop.Panel() == null && !Shell.Shortcut()) throw new IOException("Release modifier keys before testing.");
+                for (int i = 0; i < 60 && Desktop.Panel() == null; i++) await Task.Delay(50);
+                await Task.Delay(350);
+                if (Desktop.Panel() == null) throw new IOException("Start did not open.");
+                void Click()
+                {
+                    panel.Board.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
+                        { RoutedEvent = Mouse.PreviewMouseDownEvent });
+                    panel.Board.ReleaseMouseCapture();
+                }
+                Click();
+                for (int i = 0; i < 40 && Desktop.Panel() != null; i++) await Task.Delay(50);
+                if (Desktop.Panel() != null) throw new IOException("Start remained open.");
+                Click();
+                await Task.Delay(450);
+                if (Desktop.Panel() != null || panel.IsActive) throw new IOException("Repeat click opened Start or activated the overlay.");
+                File.WriteAllText(log, "PASS desktop click dismisses Start and a second click leaves it closed");
+                app.Shutdown();
+            }
+            catch (Exception ex) { File.WriteAllText(log, ex.ToString()); app.Shutdown(30); }
+        };
+        try { return app.Run(panel); }
+        finally { root.Delete(true); }
+    }
+
     internal static int Restore()
     {
         var log = Path.Combine(Path.GetTempPath(), "ResDock-desktop-restore.txt");
@@ -261,6 +298,28 @@ internal static class FileViewTest
                 for (int i = 0; i < 50 && panel.Widgets!.Memory.Text == "Memory"; i++) await Task.Delay(70);
                 Check(panel.Widgets!.Memory.Text.Contains("RAM") && panel.Widgets.Ram.Value > 0, "resource widget reads memory");
                 panel.ToggleWidgets(default);
+                string deletedPath = Path.Combine(root.FullName, $"ResDock-restore-{Guid.NewGuid():N}.txt");
+                File.WriteAllText(deletedPath, "restore fixture");
+                Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(deletedPath, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
+                    Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin, Microsoft.VisualBasic.FileIO.UICancelOption.ThrowException);
+                panel.OpenRecycleBin.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var binWindow = app.Windows.OfType<FileWindow>().Single();
+                var bin = binWindow.Active;
+                for (int i = 0; i < 100 && bin.Status.Text == "Loading…"; i++) await Task.Delay(50);
+                Check(bin.InBin && bin.Heading.Text == "Recycle Bin" && bin.BinActions.IsVisible && !bin.Actions.IsVisible &&
+                    bin.Items.ItemsSource != null && bin.DropDescription(null) == null, "Recycle Bin opens in Files with dedicated actions and no drops");
+                var deleted = bin.Items.Items.Cast<FileView.Row>().Single(r => r.Name == Path.GetFileName(deletedPath) && r.OriginalFolder == root.FullName);
+                Check(deleted.File.Modified > 0 && deleted.File.Length == 15, "deleted item has original name, folder, size and deletion date");
+                var commands = new List<string>();
+                bin.ContextFor(deleted, (name, _) => commands.Add(name));
+                Check(commands.SequenceEqual(["Restore", "Properties", "Refresh"]) && bin.RestoreButton.IsEnabled, "recycled items cannot run normal file commands");
+                commands.Clear();
+                bin.ContextFor(null, (name, _) => commands.Add(name));
+                Check(commands.Contains("Empty Recycle Bin…"), "bin offers empty command without executing it");
+                bin.RestoreButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                for (int i = 0; i < 120 && !File.Exists(deletedPath); i++) await Task.Delay(50);
+                Check(File.Exists(deletedPath) && File.ReadAllText(deletedPath) == "restore fixture", "restore only the disposable test item");
+                binWindow.Close();
                 panel.OpenDrives.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 var shell = app.Windows.OfType<FileWindow>().Single();
                 var browser = shell.Active;

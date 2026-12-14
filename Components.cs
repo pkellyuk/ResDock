@@ -191,6 +191,7 @@ internal sealed partial class Components : IDisposable
             case "transfers" or "copy": Send("transfer", m); break;
             case "nearby" or "shelf" when Enabled.LanSharing: Send("transfer", m); break;
             case "pin" or "portal" when Enabled.DesktopOverlay: Send("desktop", m); break;
+            case "refresh-bin" when role == "desktop": children.GetValueOrDefault("files")?.Pipe.Send(m); break;
             case "browse": Send("files", m); break;
             case "settings": dock.ShowSettings(); break;
             case "error": MessageBox.Show(m.Error, "ResDock · " + role); break;

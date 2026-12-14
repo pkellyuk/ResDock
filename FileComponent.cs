@@ -143,6 +143,7 @@ internal sealed partial class FileSession
                 case "copy" when role == "transfer":
                     CopyFiles(Resolve(m.Source), m.Paths!, Resolve(m.Target), m.Path, m.Id, m.Conflict, m.Move);
                     break;
+                case "refresh-bin" when role == "files": RefreshBin(); break;
                 case "refresh":
                     foreach (var board in Boards) board.RefreshPortals();
                     foreach (var b in browsers.ToArray()) b.Refresh();

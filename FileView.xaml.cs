@@ -8,9 +8,10 @@ namespace ResDock;
 
 internal partial class FileView : UserControl, IDisposable
 {
-    internal record Row(FileEntry File, ImageSource? Icon, bool Alias = false, FileLabel? Label = null)
+    internal record Row(FileEntry File, ImageSource? Icon, bool Alias = false, FileLabel? Label = null, RecycleBin.Entry? Deleted = null)
     {
-        public string Name => File.Name;
+        public string Name => Deleted?.Name ?? File.Name;
+        public string? OriginalFolder => Deleted?.From;
         public string Marker => Label?.Color ?? "Transparent";
         public string When => File.Modified <= 0 ? "" : new DateTime(File.Modified, DateTimeKind.Utc).ToLocalTime().ToString("g");
         public bool Shortcut => Alias || Extension is "LNK" or "URL";
@@ -39,6 +40,7 @@ internal partial class FileView : UserControl, IDisposable
     CancellationTokenSource? listing;
     static string HomePath => Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
     internal bool Remote => peer != null;
+    internal bool InBin => peer == null && path == RecycleBin.Location;
     string Destination => path ?? HomePath;
 
     internal FileView(FileSession dock)
@@ -119,6 +121,7 @@ internal partial class FileView : UserControl, IDisposable
 
     internal async void Navigate(string? folder, Peer? computer = null, bool remember = true)
     {
+        if (folder == RecycleBin.Location && computer != null) { Status.Text = "Recycle Bin is available only on this PC."; return; }
         preview?.Close();
         if (remember && revision > 0 && (path != folder || peer?.Id != computer?.Id))
             { history.Push((path, peer)); forward.Clear(); }
@@ -127,7 +130,7 @@ internal partial class FileView : UserControl, IDisposable
         Query.Clear();
         HomeButton.SetResourceReference(BackgroundProperty, folder == null ? "DockSelected" : "FileClear");
         PcButton.SetResourceReference(BackgroundProperty, folder == "" && computer == null ? "DockSelected" : "FileClear");
-        Heading.Text = folder == null ? "Desktop" : folder == "" ? computer?.Name ?? "This PC" :
+        Heading.Text = folder == RecycleBin.Location ? "Recycle Bin" : folder == null ? "Desktop" : folder == "" ? computer?.Name ?? "This PC" :
             Path.GetFileName(folder) is { Length: > 0 } name ? name : folder;
         int version = ++revision;
         listing?.Cancel();
@@ -136,13 +139,26 @@ internal partial class FileView : UserControl, IDisposable
         path = folder;
         peer = computer == null ? null : dock.Peers.FirstOrDefault(p => p.Id == computer.Id) ?? computer;
         computer = peer;
-        Location.Text = folder == null ? "Desktop" : $"{computer?.Name ?? "This PC"}   {folder}";
+        Location.Text = InBin ? "Recycle Bin" : folder == null ? "Desktop" : $"{computer?.Name ?? "This PC"}   {folder}";
+        Actions.Visibility = InBin ? Visibility.Collapsed : Visibility.Visible;
+        BinActions.Visibility = InBin ? Visibility.Visible : Visibility.Collapsed;
+        EmptyBinMessage.Visibility = Visibility.Collapsed;
+        DateHeading.Content = InBin ? "Date deleted" : "Modified";
+        OriginalHeading.Visibility = InBin ? Visibility.Visible : Visibility.Collapsed;
         BuildTrail();
         Host.UpdateTab(this);
         Items.ItemsSource = null;
         Status.Text = "Loading…";
         try
         {
+            if (InBin)
+            {
+                var deleted = await Task.Run(() => RecycleBin.List(current.Token));
+                if (version != revision) return;
+                Present(deleted);
+                ApplyFilter();
+                return;
+            }
             FileEntry[] list;
             if (folder == null)
             {
@@ -183,9 +199,10 @@ internal partial class FileView : UserControl, IDisposable
     internal void Refresh() => Navigate(path, peer);
     void Up(object sender, RoutedEventArgs e)
     {
-        if (path != "") Navigate(Path.GetDirectoryName(Destination) ?? "", peer);
+        if (InBin) Navigate("");
+        else if (path != "") Navigate(Path.GetDirectoryName(Destination) ?? "", peer);
     }
-    Selection Selected() => new(peer, Items.SelectedPaths);
+    Selection Selected() => new(peer, InBin ? [] : Items.SelectedPaths);
     void Nearby(object sender, RoutedEventArgs e) => dock.Nearby(peer == null && Selected().Paths.Length > 0 ? Selected().Paths : null);
     void Open(object sender, MouseButtonEventArgs e)
     {
@@ -193,6 +210,7 @@ internal partial class FileView : UserControl, IDisposable
     }
     void Open(Row row)
     {
+        if (row.Deleted != null) { ShowDeleted(row); return; }
         if (row.File.Folder)
         {
             Navigate(row.File.FullPath, peer);
@@ -208,7 +226,7 @@ internal partial class FileView : UserControl, IDisposable
         ItemsControl.ContainerFromElement(Items, obj) is ListBoxItem { DataContext: Row item } ? item : null;
     void BeginFileDrag(string[] paths)
     {
-        if (dragged != null) return;
+        if (InBin || dragged != null) return;
         var selection = new Selection(peer, paths);
         dragged = (Guid.NewGuid(), selection);
         try
@@ -266,6 +284,7 @@ internal partial class FileView : UserControl, IDisposable
     internal string? DropDescription(Row? target, Peer? inbox = null)
     {
         if (inbox != null) return $"Copy to {inbox.Name}   ·   Downloads\\ResDock";
+        if (InBin) return null;
         if (Items.ItemsSource == null || peer != null && !dock.Peers.Any(p => p.Id == peer.Id)) return null;
         var folder = target?.File.Folder == true ? target.File.FullPath : Destination;
         return folder.Length == 0 ? null : $"Copy to {peer?.Name ?? "This PC"}   ·   {folder}";
@@ -343,8 +362,8 @@ internal partial class FileView : UserControl, IDisposable
         else if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.N) Change("folder");
         else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.N) NewWindow(sender, e);
         else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.C) Copy(sender, e);
-        else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.V) Paste(sender, e);
-        else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.Z) UndoCommand();
+        else if (!InBin && Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.V) Paste(sender, e);
+        else if (!InBin && Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.Z) UndoCommand();
         else if (e.Key == Key.Space && Items.SelectedItem is Row selected) { if (!e.IsRepeat) PreviewItem(selected); }
         else if (e.Key == Key.F5 && Keyboard.Modifiers == ModifierKeys.Control) SendAcross(false);
         else if (e.Key == Key.F6) SendAcross(true);
@@ -362,6 +381,7 @@ internal partial class FileView : UserControl, IDisposable
     void DeleteItems(object sender, RoutedEventArgs e) => Change("delete");
     async void Change(string op)
     {
+        if (InBin) return;
         var selection = Selected();
         if (path == "" || (op != "folder" && selection.Paths.Length != 1)) { Status.Text = "Choose one item inside a folder."; return; }
         string target = op == "folder" ? Destination : selection.Paths[0];
@@ -375,6 +395,7 @@ internal partial class FileView : UserControl, IDisposable
                     if (MessageBox.Show(Host, $"Move {target} to the Windows Recycle Bin? Windows may permanently delete items that cannot be recycled.",
                         "Remove local item", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
                     Recycle(target);
+                    dock.RefreshBin();
                     Refresh();
                     return;
                 }

@@ -47,7 +47,7 @@ internal partial class FileView
     static readonly SemaphoreSlim thumbSlots = new(2);
     async void Thumbnail(object sender, RoutedEventArgs e)
     {
-        if (sender is not Image target || target.DataContext is not Row row || peer != null || row.File.Folder ||
+        if (sender is not Image target || target.DataContext is not Row row || row.Deleted != null || peer != null || row.File.Folder ||
             row.File.Length is 0 or > FileHost.Chunk || row.Extension is not ("PNG" or "JPG" or "JPEG" or "GIF" or "BMP")) return;
         var file = row.File;
         var key = (file.FullPath, file.Modified, file.Length);

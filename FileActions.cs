@@ -12,6 +12,7 @@ internal partial class FileView
     QuickLook? preview;
     internal void PreviewItem(Row row)
     {
+        if (row.Deleted != null) { ShowDeleted(row); return; }
         preview?.Close();
         if (!Items.Items.Contains(row)) return;
         var window = preview = new QuickLook(dock, peer, Items.Items.Cast<Row>().ToArray(), row, selected =>
@@ -49,7 +50,32 @@ internal partial class FileView
         Hint.Visibility = Query.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         Items.Items.Filter = search.Length == 0 ? null : o =>
             o is Row row && (row.Name.Contains(search, StringComparison.CurrentCultureIgnoreCase) || row.Label?.Tag.Contains(search, StringComparison.CurrentCultureIgnoreCase) == true);
+        EmptyBinMessage.Visibility = InBin && Items.ItemsSource != null && Items.Items.Count == 0 && search.Length == 0
+            ? Visibility.Visible : Visibility.Collapsed;
         Status.Text = $"{Items.Items.Count} items" + (peer != null ? "    ·    Paired device" : "");
+    }
+
+    static string DeletedDetails(Row row) =>
+        $"{row.Name}\n{row.Detail}\n\nOriginal location\n{row.OriginalFolder}\n\nDate deleted\n{row.When}";
+
+    void ShowDeleted(Row row) => MessageBox.Show(Host, DeletedDetails(row), "Recycle Bin");
+
+    void EmptyBin(object sender, RoutedEventArgs e)
+    {
+        if (!InBin) return;
+        try { RecycleBin.Empty(Host, dock.RefreshBin); }
+        catch (Exception ex) { Status.Text = ex.Message; }
+    }
+
+    async void RestoreDeleted(object sender, RoutedEventArgs e)
+    {
+        if (!InBin || !RestoreButton.IsEnabled) return;
+        string[] ids = Items.SelectedPaths;
+        if (ids.Length == 0) return;
+        RestoreButton.IsEnabled = false;
+        try { await Task.Run(() => RecycleBin.Restore(ids)); }
+        catch (Exception ex) { MessageBox.Show(Host, ex.Message, "Restore from Recycle Bin"); }
+        finally { dock.RefreshBin(); }
     }
 
     internal ContextMenu ContextFor(Row? row, Action<string, Action>? collect = null)
@@ -67,6 +93,18 @@ internal partial class FileView
             }
             if (collect == null) DockWindow.Add(menu, label, Execute);
             else collect(label, Execute);
+        }
+        if (InBin)
+        {
+            if (row != null)
+            {
+                if (!Items.SelectedItems.Contains(row)) Items.SelectedItem = row;
+                Add("Restore", () => RestoreDeleted(this, new()));
+                Add("Properties", () => ShowDeleted(row));
+            }
+            else Add("Empty Recycle Bin…", () => EmptyBin(this, new()));
+            Add("Refresh", Refresh);
+            return menu;
         }
         if (row != null)
         {
