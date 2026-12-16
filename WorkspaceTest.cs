@@ -28,6 +28,30 @@ internal sealed partial class FileSession
         board.RefreshGrid();
         check(board.Board.Background is DrawingBrush, "grid is painted behind desktop icons");
         check(Wheel() && workspaceView?.IsVisible == true, "desktop wheel opens the workspace when enabled");
+        ToggleWorkspace(Desktop.GetForegroundWindow());
+        check(workspaceView == null, "gesture cancels wheel zoom");
+        var full = new Window { Title = "Workspace fullscreen test", WindowStyle = WindowStyle.None,
+            WindowState = WindowState.Maximized, Topmost = true, Opacity = .03 };
+        full.Show();
+        full.Activate();
+        check(full.IsActive, $"fullscreen source active {full.WindowState} {Desktop.GetForegroundWindow()} {new WindowInteropHelper(full).Handle}");
+        ToggleWorkspace(new WindowInteropHelper(full).Handle);
+        check(workspaceView is { IsVisible: true, Topmost: true }, "gesture opens workspace over fullscreen");
+        ToggleWorkspace(Desktop.GetForegroundWindow());
+        check(workspaceView == null && workspaceReturn == null, "second gesture leaves workspace without committing");
+        check(full.IsActive && full.WindowState == WindowState.Maximized, $"gesture returns focus to fullscreen source {full.WindowState} {full.IsActive} {Desktop.GetForegroundWindow()} {new WindowInteropHelper(full).Handle}");
+        Configure(options with { ZoomDesktop = true, DesktopGrid = true, Motion = 0 }, []);
+        foreach (var action in new[] { CornerAction.ZoomOut, CornerAction.FitWorkspace })
+        {
+            ToggleWorkspace(new WindowInteropHelper(full).Handle, action);
+            var camera = workspaceView!.Camera;
+            check(workspaceView.Topmost && camera.Zoom == (action == CornerAction.ZoomOut ? Math.Max(.8, camera.Minimum) : camera.Minimum),
+                $"fullscreen corner action {action} opens at the expected scale");
+            ToggleWorkspace(Desktop.GetForegroundWindow(), action);
+            check(workspaceView == null && full.IsActive, "corner returns to fullscreen source");
+        }
+        full.Close();
+        Wheel();
         Configure(options, []);
         check(workspaceView == null && workspace == null, "disabling cancels the preview and clears the session");
         board.RefreshGrid();
@@ -157,11 +181,20 @@ internal static class WorkspaceTest
                     using var output = File.Create(Path.Combine(Path.GetTempPath(), "ResDock-settings-" + name + ".png"));
                     png.Save(output);
                 }
+                Check(new[] { settings.TopLeftCorner, settings.TopRightCorner, settings.BottomLeftCorner, settings.BottomRightCorner }
+                    .All(picker => picker.SelectedValue is CornerAction.Off), "corner selectors default to Off");
+                settings.TopLeftCorner.SelectedValue = CornerAction.ZoomOut;
+                settings.TopRightCorner.SelectedValue = CornerAction.TaskManager;
+                settings.BottomLeftCorner.SelectedValue = CornerAction.Overview;
+                settings.BottomRightCorner.SelectedValue = CornerAction.TaskView;
                 SnapshotSettings("compact");
                 settings.ToggleSections.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 settings.Width = settings.MinWidth;
                 await Task.Delay(120);
                 SnapshotSettings("narrow");
+                settings.BottomLeftCorner.BringIntoView();
+                await Task.Delay(100);
+                SnapshotSettings("corners");
                 Check(sections.All(s => s.IsExpanded) && settings.SettingsScroll.ScrollableHeight > 0 &&
                     settings.SaveButton.IsVisible, "expand all keeps the save button visible");
                 settings.ToggleSections.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -178,6 +211,8 @@ internal static class WorkspaceTest
                 settings.EdgePanSlider.Value = 180;
                 settings.DesktopGrid.IsChecked = true;
                 settings.SaveButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Check(prefs.Load() is { TopLeft: CornerAction.ZoomOut, TopRight: CornerAction.TaskManager,
+                    BottomLeft: CornerAction.Overview, BottomRight: CornerAction.TaskView }, "corner assignments persist independently");
                 Check(prefs.Load() is { DesktopOverlay: true, ZoomDesktop: true, DesktopGrid: true, EdgePanPercent: 180 }, "grid option persists and enables the workspace");
                 var reopened = new SettingsWindow(prefs.Load(), _ => { }, _ => { }, folder.FullName);
                 Check(reopened.DesktopSection.IsExpanded && !reopened.FilesSection.IsExpanded,

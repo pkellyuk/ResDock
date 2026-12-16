@@ -5,8 +5,26 @@
   <ResourceDictionary>
    <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="FileArtwork.xaml"/><ResourceDictionary Source="FileStyles.xaml"/></ResourceDictionary.MergedDictionaries>
    <ItemsPanelTemplate x:Key="VirtualRows"><VirtualizingStackPanel/></ItemsPanelTemplate>
+   <DataTemplate x:Key="DriveRow">
+    <DockPanel Margin="4,5" ToolTip="{Binding Detail}">
+     <Viewbox DockPanel.Dock="Left" Width="43" Height="43" Margin="0,0,12,0">
+      <ContentControl Content="{Binding}" ContentTemplate="{StaticResource FileArtwork}"/>
+     </Viewbox>
+     <StackPanel Width="174" HorizontalAlignment="Left">
+      <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+      <ProgressBar x:Name="Usage" Height="7" Margin="0,6,0,4" BorderThickness="0" Background="{DynamicResource DockTrack}"
+        Foreground="{DynamicResource DockAccent}" Value="{Binding UsedPercent, Mode=OneWay}" AutomationProperties.Name="Drive space used"/>
+      <TextBlock Text="{Binding Detail}" FontSize="12" Foreground="{DynamicResource DockMuted}"/>
+     </StackPanel>
+    </DockPanel>
+    <DataTemplate.Triggers>
+     <DataTrigger Binding="{Binding LowSpace}" Value="True"><Setter TargetName="Usage" Property="Foreground" Value="#E65454"/></DataTrigger>
+     <DataTrigger Binding="{Binding HasCapacity}" Value="False"><Setter TargetName="Usage" Property="Visibility" Value="Collapsed"/></DataTrigger>
+    </DataTemplate.Triggers>
+   </DataTemplate>
    <DataTemplate x:Key="ListRow">
     <DockPanel Margin="3,1">
+     <TextBlock DockPanel.Dock="Right" Text="{Binding ScanText}" VerticalAlignment="Center" Foreground="{DynamicResource DockMuted}"/>
      <Viewbox DockPanel.Dock="Left" Width="23" Height="22"><ContentControl Content="{Binding}" ContentTemplate="{StaticResource FileArtwork}"/></Viewbox>
      <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="9,0"/>
     </DockPanel>
@@ -87,6 +105,27 @@
     <DockPanel Margin="3,8,0,8">
      <Button DockPanel.Dock="Right" Uid="&#xE8FD;" Content="View" Click="ViewMenu"/>
      <Button DockPanel.Dock="Right" Uid="&#xE70F;" Click="EditPath" ToolTip="Edit address (Ctrl+L)" AutomationProperties.Name="Edit address"/>
+     <ToggleButton DockPanel.Dock="Right" x:Name="FolderSizes" Click="ToggleSizes" IsChecked="False" Margin="2,1" Cursor="Hand"
+       AutomationProperties.Name="Folder sizes" Foreground="{DynamicResource DockText}"
+       ToolTip="Scan subfolders in this pane. ≥ marks partial totals. Turn off to stop scanning.">
+      <ToggleButton.Template>
+       <ControlTemplate TargetType="ToggleButton">
+        <Border x:Name="Surface" CornerRadius="7" Padding="9,6" Background="Transparent">
+         <StackPanel Orientation="Horizontal">
+          <TextBlock x:Name="Tick" FontFamily="Segoe Fluent Icons" Text="&#xE739;" Foreground="{DynamicResource DockAccent}" VerticalAlignment="Center"/>
+          <TextBlock Margin="7,0,0,0" Text="Folder sizes"/>
+         </StackPanel>
+        </Border>
+        <ControlTemplate.Triggers>
+         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource DockHover}"/></Trigger>
+         <Trigger Property="IsChecked" Value="True">
+          <Setter TargetName="Surface" Property="Background" Value="{DynamicResource DockSelected}"/>
+          <Setter TargetName="Tick" Property="Text" Value="&#xE73A;"/>
+         </Trigger>
+        </ControlTemplate.Triggers>
+       </ControlTemplate>
+      </ToggleButton.Template>
+     </ToggleButton>
      <TextBlock x:Name="Heading" FontSize="23" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
     </DockPanel>
     <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource DockTrack}" Padding="0,0,0,10" Margin="0,0,0,14">
@@ -125,7 +164,7 @@
    </StackPanel>
    <DockPanel DockPanel.Dock="Top" x:Name="SortBar" Visibility="Collapsed">
     <Button x:Name="DateHeading" DockPanel.Dock="Right" HorizontalContentAlignment="Left" Width="135" Content="Modified" Tag="File.Modified" Click="Sort"/>
-    <Button DockPanel.Dock="Right" HorizontalContentAlignment="Left" Width="95" Content="Size" Tag="File.Length" Click="Sort"/>
+    <Button DockPanel.Dock="Right" HorizontalContentAlignment="Left" Width="95" Content="Size" Tag="SortSize" Click="Sort"/>
     <Button x:Name="OriginalHeading" DockPanel.Dock="Right" HorizontalContentAlignment="Left" Width="175" Content="Original location" Tag="OriginalFolder" Click="Sort" Visibility="Collapsed"/>
     <Button Content="Name" HorizontalContentAlignment="Left" Tag="Name" Click="Sort"/>
    </DockPanel>

@@ -483,6 +483,29 @@ internal static class FileViewTest
                 Check(quick.NameLabel.Text == "Music", "Quick Look wraps through filtered view");
                 quick.Close();
                 var album = dir.CreateSubdirectory(Path.Combine("Music", "Album"));
+                File.WriteAllBytes(Path.Combine(album.FullName, "track.bin"), new byte[4096]);
+                var music = browser.Items.Items.Cast<FileView.Row>().Single(r => r.Name == "Music");
+                var pictures = browser.Items.Items.Cast<FileView.Row>().Single(r => r.Name == "Pictures");
+                Check(browser.FolderSizes.IsChecked == false && music.ScanText == null, "folder size scan defaults off");
+                browser.Items.SelectedItem = music;
+                void Sizes(bool on)
+                {
+                    browser.FolderSizes.IsChecked = on;
+                    browser.FolderSizes.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                }
+                Sizes(true);
+                Sizes(false);
+                await Task.Delay(80);
+                Check(music.ScanText == null, "stopped scan cannot publish stale totals");
+                Sizes(true);
+                for (int i = 0; i < 60 && pictures.ScanText != "0 B"; i++) await Task.Delay(50);
+                Check(music.SortSize == 4096 && pictures.Detail == "0 B" && ReferenceEquals(browser.Items.SelectedItem, music),
+                    "recursive totals include nested files, preserve selection and show empty folders");
+                browser.Items.Items.SortDescriptions.Add(new(nameof(FileView.Row.SortSize), System.ComponentModel.ListSortDirection.Descending));
+                Check(ReferenceEquals(browser.Items.Items[0], music), "size sort uses recursive bytes");
+                browser.Items.Items.SortDescriptions.Clear();
+                Sizes(false);
+                Check(music.Detail == "Folder", "turning off clears totals");
                 browser.Query.Text = "Music";
                 browser.EnterSpring((FileView.Row)browser.Items.Items[0], new(20, 15));
                 for (int i = 0; i < 60 && browser.Items.ItemsSource == null; i++) await Task.Delay(50);
@@ -603,6 +626,26 @@ internal static class FileViewTest
                 var remote = app.Windows.OfType<FileWindow>().Single(v => v.Remote).Active;
                 for (int i = 0; i < 80 && remote.Items.ItemsSource == null; i++) await Task.Delay(50);
                 Check(remote.Heading.Text == "CYLON" && remote.Items.Items.Count > 0, "paired desktop icon opens remote drives");
+                Check(remote.Items.Items.Cast<FileView.Row>().Any(r => r.HasCapacity && r.UsedPercent is >= 0 and <= 100),
+                    "paired drive capacity and usage");
+                static ProgressBar? FindUsage(DependencyObject obj)
+                {
+                    if (obj is ProgressBar bar) return bar;
+                    for (int i = 0; i < VisualTreeHelper.GetChildrenCount(obj); i++)
+                        if (FindUsage(VisualTreeHelper.GetChild(obj, i)) is { } found) return found;
+                    return null;
+                }
+                foreach (var mode in new[] { "Icons", "Details", "List", "Columns" })
+                {
+                    remote.SetView(mode, false);
+                    remote.UpdateLayout();
+                    var bar = FindUsage(remote.Items);
+                    Check(bar is { ActualWidth: > 0, ActualHeight: > 0, DataContext: FileView.Row drive } &&
+                        drive.HasCapacity && Math.Abs(bar.Value - drive.UsedPercent) < .01, mode + " displays drive usage");
+                }
+                remote.SetView("Icons", false);
+                var remoteSize = await session.Request(other.Self, new("folder-size", album.FullName));
+                Check(remoteSize.Size is { Bytes: 4096, Partial: false }, "paired PC measures folder over TLS");
                 remote.Navigate(dest.FullName, other.Self);
                 for (int i = 0; i < 60 && remote.Items.ItemsSource == null; i++) await Task.Delay(50);
                 Check(remote.Status.Text.Contains("Paired device"), "paired folder in second window");

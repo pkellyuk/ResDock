@@ -1,6 +1,10 @@
 # ResDock development status
 
-The stable release is v0.5.0. The prerelease is **2.0.0-preview.3**. Physical acceptance checks remain open. ROADMAP.md describes the intended features and acceptance checks.
+The stable release is v0.5.0. The prerelease is **2.0.0-preview.4**. Physical acceptance checks remain open. ROADMAP.md describes the intended features and acceptance checks.
+
+## Preview 4
+
+Double middle-click toggles local zoom. Each corner of the dock display has an independent action in Motion and gestures. Files shows drive usage and can measure folders on demand. For paired drive bars and folder sizes, update both PCs. Live fullscreen RDP and physical multi-PC checks remain open.
 
 ## 0.6 recovery
 

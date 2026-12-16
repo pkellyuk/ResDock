@@ -201,7 +201,23 @@ internal sealed partial class FileSession
         workspace = null;
         desktopIcon?.RefreshGrid();
     }
-    internal void ShowWorkspace(Point? pointer = null, int delta = 0)
+    AppWindow? workspaceReturn;
+    internal void ToggleWorkspace(nint source, CornerAction? corner = null)
+    {
+        if (workspaceView != null)
+        {
+            if (workspaceReturn != null) Desktop.Activate(workspaceReturn, false);
+            workspaceView.Close();
+            return;
+        }
+        var foreground = Desktop.ActivationTarget(source);
+        // A corner is a trigger, not the intended focus of the zoom.
+        ShowWorkspace(corner == null ? Desktop.Pointer() : null,
+            corner == CornerAction.FitWorkspace ? 0 : -120, aboveFullscreen: true);
+        if (workspaceView != null) workspaceReturn = foreground;
+    }
+
+    internal void ShowWorkspace(Point? pointer = null, int delta = 0, bool aboveFullscreen = false)
     {
         if (!ZoomEnabled) return;
         if (workspaceView != null) { workspaceView.Activate(); return; }
@@ -214,8 +230,12 @@ internal sealed partial class FileSession
             MessageBox.Show("The primary work area must be smaller than 15,360 × 8,640.", "16K workspace");
             return;
         }
-        var view = workspaceView = new WorkspaceView(workspace, workspace.Snapshot(Desktop.Enumerate()), pointer, delta, enabled.Motion, enabled.EdgePanPercent);
-        view.Closed += (_, _) => { workspaceView = null; desktopIcon?.RefreshGrid(); };
+        var view = workspaceView = new WorkspaceView(workspace, workspace.Snapshot(Desktop.Enumerate()), pointer, delta, enabled.Motion, enabled.EdgePanPercent)
+        {
+            Topmost = aboveFullscreen,
+            CornerSettings = string.IsNullOrEmpty(enabled.Monitor) || enabled.Monitor == display.Key ? enabled : null
+        };
+        view.Closed += (_, _) => { workspaceReturn = null; workspaceView = null; desktopIcon?.RefreshGrid(); };
         view.Show();
         view.Activate();
     }

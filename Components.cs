@@ -14,10 +14,12 @@ public partial class DockWindow
         if (windowsPins == null) return;
         components ??= new Components(this, dockHandle);
         components.Apply(value, show);
+        SetMiddleOverview(value.MiddleOverview);
     }
 
     Task StopExtras()
     {
+        SetMiddleOverview(false);
         overview?.Close();
         widgets?.Close();
         hoverView?.Close();
@@ -73,6 +75,13 @@ internal sealed partial class Components : IDisposable
         }
         return 0;
     }
+
+    internal void ToggleWorkspace(CornerAction? corner) => Send("desktop", new(corner switch
+    {
+        CornerAction.FitWorkspace => "corner-fit",
+        CornerAction.ZoomOut => "corner-zoom",
+        _ => "toggle-workspace"
+    }));
 
     internal void AddCommands(ContextMenu menu)
     {

@@ -21,19 +21,82 @@ static partial class Desktop
     }
 }
 
+internal enum CornerAction { Off, ZoomOut, FitWorkspace, TaskManager, Overview, TaskView }
+
+internal sealed class CornerTracker
+{
+    int current = -1;
+    long since;
+    bool fired;
+
+    internal void Reset() => current = -1;
+
+    internal static int Hit(Desktop.PixelRect screen, Point p)
+    {
+        int x = p.X < screen.Left || p.X >= screen.Right ? -1 :
+            p.X < screen.Left + 4 ? 0 : p.X >= screen.Right - 4 ? 1 : -1;
+        int y = p.Y < screen.Top || p.Y >= screen.Bottom ? -1 :
+            p.Y < screen.Top + 4 ? 0 : p.Y >= screen.Bottom - 4 ? 2 : -1;
+        return x < 0 || y < 0 ? -1 : x + y;
+    }
+
+    internal static CornerAction ActionAt(DockOptions options, int corner) => corner switch
+    {
+        0 => options.TopLeft, 1 => options.TopRight,
+        2 => options.BottomLeft, 3 => options.BottomRight, _ => CornerAction.Off
+    };
+
+    internal CornerAction Update(DockOptions options, Desktop.PixelRect screen, Point p, long now)
+    {
+        var corner = Hit(screen, p);
+        if (corner < 0) { Reset(); return CornerAction.Off; }
+        if (current != corner)
+        {
+            current = corner;
+            since = now;
+            fired = false;
+        }
+        if (fired || now - since < 550) return CornerAction.Off;
+        fired = true;
+        return ActionAt(options, current);
+    }
+}
+
 public partial class DockWindow
 {
-    long? cornerSince;
+    readonly CornerTracker corners = new();
+
+    void CheckCorners()
+    {
+        if (!options.HasCorners || settings != null || openMenus != 0 || dragging != null || Shell.LeftDown)
+        {
+            corners.Reset();
+            return;
+        }
+        var screen = chosen?.Screen ?? Desktop.Area(Desktop.MonitorOf(dockHandle))?.Screen;
+        if (screen == null) { corners.Reset(); return; }
+        var action = corners.Update(options, screen.Value, Desktop.Pointer(), Environment.TickCount64);
+        switch (action)
+        {
+            case CornerAction.ZoomOut:
+            case CornerAction.FitWorkspace:
+                ToggleLocalOverview(Desktop.GetForegroundWindow(), action);
+                break;
+            case CornerAction.TaskManager: LaunchTaskManager(); break;
+            case CornerAction.Overview: Overview(); break;
+            case CornerAction.TaskView: Shell.Shortcut('\t'); break;
+        }
+    }
+
     AppWindow? moving;
     Desktop.PixelRect? snapArea;
 
     void CheckGestures()
     {
-        if ((!options.SnapEdges && !options.HotCorner) || settings != null || openMenus != 0 || dragging != null)
+        if (!options.SnapEdges || settings != null || openMenus != 0 || dragging != null)
         {
             moving = null;
             snapArea = null;
-            cornerSince = null;
             return;
         }
         var pointer = Desktop.Pointer();
@@ -43,23 +106,10 @@ public partial class DockWindow
                 _ = Desktop.Place(moving, target);
             moving = null;
             snapArea = null;
-            if (!options.HotCorner) return;
-            var corner = chosen?.Screen ?? new Desktop.PixelRect();
-            if (pointer.X >= corner.Left && pointer.X < corner.Left + 4 && pointer.Y >= corner.Top && pointer.Y < corner.Top + 4)
-            {
-                cornerSince ??= Environment.TickCount64;
-                if (Environment.TickCount64 - cornerSince > 550)
-                {
-                    cornerSince = long.MaxValue;
-                    Overview();
-                }
-            }
-            else cornerSince = null;
             return;
         }
-        cornerSince = null;
         snapArea = null;
-        if (!options.SnapEdges || !Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) return;
+        if (!Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) return;
         var handle = Desktop.MovingWindow();
         moving = Latest?.Windows.FirstOrDefault(w => w.Handle == handle);
         if (moving == null || Desktop.Displays().FirstOrDefault(d => d.Contains(pointer)) is not { } display) return;

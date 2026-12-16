@@ -104,7 +104,8 @@ internal partial class FileView
         Items.Tag = mode == "Icons" ? "" : "compact";
         Items.ItemsPanel = mode == "Icons" ? iconPanel : (ItemsPanelTemplate)FindResource("VirtualRows");
         Items.ItemTemplate = mode == "Icons" ? iconTemplate : (DataTemplate)FindResource(mode == "Details" ? "DetailsRow" : "ListRow");
-        SortBar.Visibility = mode == "Details" ? Visibility.Visible : Visibility.Collapsed;
+        if (path == "") Items.ItemTemplate = (DataTemplate)FindResource("DriveRow");
+        SortBar.Visibility = mode == "Details" && path != "" ? Visibility.Visible : Visibility.Collapsed;
         FolderColumn.Visibility = mode == "Columns" && !InBin ? Visibility.Visible : Visibility.Collapsed;
         if (mode == "Columns" && !InBin) LoadSiblings();
         if (save)

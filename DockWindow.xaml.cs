@@ -345,7 +345,8 @@ public partial class DockWindow : Window
         menu.Items.Add(item);
     }
 
-    void OpenTaskManager(object sender, RoutedEventArgs e) =>
+    void OpenTaskManager(object sender, RoutedEventArgs e) => LaunchTaskManager();
+    static void LaunchTaskManager() =>
         Launch(Path.Combine(Environment.SystemDirectory, "Taskmgr.exe"));
 
     void CloseWindow(AppWindow window)

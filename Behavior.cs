@@ -16,7 +16,15 @@ internal record DockOptions(bool Dodge = false, bool StayOnTop = true, bool Scre
     public int Motion { get; init; } = 130;
     public bool IndexContent { get; init; }
     public bool CustomIcons { get; init; }
+    public bool MiddleOverview { get; init; } = true;
+    // Read the former single-corner preference once when loading older settings.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool HotCorner { get; init; }
+    public CornerAction TopLeft { get; init; }
+    public CornerAction TopRight { get; init; }
+    public CornerAction BottomLeft { get; init; }
+    public CornerAction BottomRight { get; init; }
+    internal bool HasCorners => TopLeft != 0 || TopRight != 0 || BottomLeft != 0 || BottomRight != 0;
     public bool SnapEdges { get; init; }
     public int EdgePanPercent { get; init; } = 130;
     public bool DesktopGrid { get; init; }
@@ -24,6 +32,11 @@ internal record DockOptions(bool Dodge = false, bool StayOnTop = true, bool Scre
     public int Schema => Maintenance.Schema;
     public DockOptions Validated() => this with
     {
+        HotCorner = false,
+        TopLeft = HotCorner ? CornerAction.Overview : ValidCorner(TopLeft),
+        TopRight = ValidCorner(TopRight),
+        BottomLeft = ValidCorner(BottomLeft),
+        BottomRight = ValidCorner(BottomRight),
         Accent = Appearance.Colour(Accent),
         ZoomDesktop = DesktopOverlay && ZoomDesktop,
         Spacing = Math.Clamp(Spacing, -4, 16),
@@ -39,6 +52,7 @@ internal record DockOptions(bool Dodge = false, bool StayOnTop = true, bool Scre
         StartReduction = Math.Clamp(StartReduction, 0, 68),
         Theme = Theme != null && DockTheme.Themes.ContainsKey(Theme) ? Theme : "Blue"
     };
+    static CornerAction ValidCorner(CornerAction action) => Enum.IsDefined(action) ? action : CornerAction.Off;
     internal int StartHeight => Math.Max(40, Height - StartReduction);
 }
 
@@ -303,6 +317,7 @@ public partial class DockWindow
             fullscreen = cover;
             Opacity = cover || (options.Dodge && dodge.Hidden) ? 0 : 1;
         }
+        CheckCorners();
         if (cover) return;
         CheckGestures();
         UpdatePanel();

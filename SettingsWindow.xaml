@@ -189,7 +189,29 @@
       <Slider x:Name="ZoomSlider" Minimum="0" Maximum="30" TickFrequency="5" IsSnapToTickEnabled="True" AutomationProperties.Name="Hover magnification"/>
       <TextBlock x:Name="MotionValue" Margin="0,8,0,0"/>
       <Slider x:Name="MotionSlider" Minimum="0" Maximum="400" TickFrequency="10" IsSnapToTickEnabled="True" AutomationProperties.Name="Animation duration"/>
-      <CheckBox x:Name="HotCorner" Content="Top-left corner opens window overview"/>
+      <CheckBox x:Name="MiddleOverview" Content="Double middle-click to zoom out locally"/>
+      <TextBlock Style="{StaticResource Hint}" Text="Double-click again to return. The active app receives the first click."/>
+      <TextBlock Text="Hot corners" FontWeight="SemiBold" Margin="0,16,0,4"/>
+      <TextBlock Style="{StaticResource Hint}" Text="Pause in a corner of the dock display for half a second. Leave and return to trigger it again."/>
+      <UniformGrid Columns="2" Margin="0,6,0,4">
+       <StackPanel Margin="0,4,6,4">
+        <Label Content="Top left" Target="{Binding ElementName=TopLeftCorner}" Padding="0,2,0,4"/>
+        <ComboBox x:Name="TopLeftCorner" Padding="7,5" AutomationProperties.Name="Top left corner"/>
+       </StackPanel>
+       <StackPanel Margin="6,4,0,4">
+        <Label Content="Top right" Target="{Binding ElementName=TopRightCorner}" Padding="0,2,0,4"/>
+        <ComboBox x:Name="TopRightCorner" Padding="7,5" AutomationProperties.Name="Top right corner"/>
+       </StackPanel>
+       <StackPanel Margin="0,4,6,4">
+        <Label Content="Bottom left" Target="{Binding ElementName=BottomLeftCorner}" Padding="0,2,0,4"/>
+        <ComboBox x:Name="BottomLeftCorner" Padding="7,5" AutomationProperties.Name="Bottom left corner"/>
+       </StackPanel>
+       <StackPanel Margin="6,4,0,4">
+        <Label Content="Bottom right" Target="{Binding ElementName=BottomRightCorner}" Padding="0,2,0,4"/>
+        <ComboBox x:Name="BottomRightCorner" Padding="7,5" AutomationProperties.Name="Bottom right corner"/>
+       </StackPanel>
+      </UniformGrid>
+      <TextBlock Style="{StaticResource Hint}" Text="Zoom actions use window overview when the 16K workspace is off."/>
       <CheckBox x:Name="SnapEdges" Content="Shift-drag windows to an edge for tiling"/>
      </StackPanel>
     </Expander>

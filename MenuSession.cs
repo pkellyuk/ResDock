@@ -120,7 +120,13 @@ internal sealed class MenuSession
 }
 
 // Scoped to the open popup. Never consume, store or replay mouse input.
-internal sealed class LeftClickObserver : IDisposable
+internal sealed class LeftClickObserver(Action<int, int> onDown) : MouseHook((message, data) =>
+{
+    if (message == 0x0201) onDown(Marshal.ReadInt32(data), Marshal.ReadInt32(data, 4));
+    return false;
+}) { }
+
+internal class MouseHook : IDisposable
 {
     delegate nint MouseProc(int code, nint message, nint data);
     [DllImport("user32")] static extern nint SetWindowsHookExW(int id, MouseProc proc, nint module, uint thread);
@@ -131,16 +137,17 @@ internal sealed class LeftClickObserver : IDisposable
     readonly MouseProc callback;
     nint hook;
 
-    internal LeftClickObserver(Action<int, int> onDown)
+    internal MouseHook(Func<int, nint, bool> consume)
     {
         callback = (code, message, data) =>
         {
-            if (code >= 0 && message == 0x0201) // WM_LBUTTONDOWN
-                onDown(Marshal.ReadInt32(data), Marshal.ReadInt32(data, 4));
+            if (code >= 0 && consume((int)message, data)) return 1;
             return CallNextHookEx(0, code, message, data);
         };
         hook = SetWindowsHookExW(14, callback, GetModuleHandle(null), 0);
     }
+
+    internal bool Installed => hook != 0;
 
     public void Dispose()
     {

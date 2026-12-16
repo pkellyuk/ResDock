@@ -1,8 +1,8 @@
 # ResDock for Windows 11
 
-**ResDock 2.0.0-preview.3** · [Progress and validation](PROGRESS.md) · [Roadmap](ROADMAP.md)
+**ResDock 2.0.0-preview.4** · [Progress and validation](PROGRESS.md) · [Roadmap](ROADMAP.md)
 
-[Download the preview installer](https://github.com/pkellyuk/ResDock/releases/download/v2.0.0-preview.3/Setup.exe) for multi-PC testing. The preview is unsigned and uses the same installation and settings as the stable version. See the [test checklist](VALIDATION.md) before pairing.
+[Download the preview installer](https://github.com/pkellyuk/ResDock/releases/download/v2.0.0-preview.4/Setup.exe) for multi-PC testing. The preview is unsigned and uses the same installation and settings as the stable version. See the [test checklist](VALIDATION.md) before pairing.
 
 Download [stable Setup.exe](https://github.com/pkellyuk/ResDock/releases/latest/download/Setup.exe) for Windows 11 x64. Exit any running copy of ResDock before installing. Setup includes the .NET runtime, installs for the current user and adds desktop and Start menu shortcuts. If a ResDock desktop shortcut already exists on first install, look for **ResDock (Installed)**. Remove the app through Windows Settings → Apps → Installed apps.
 
@@ -23,6 +23,8 @@ Open **⋮ → Dock settings** and click a section heading to open or close it. 
 Both options start off. Use **⋮ → Dock settings** and save changes. The desktop and sharing service can run independently.
 
 **Show This PC and Recycle Bin on the ResDock desktop** adds two movable icons to the primary screen. Click **This PC** to browse local drives. Choose **Desktop** in the browser for your Desktop and Public Desktop files.
+
+**This PC** shows used space and free capacity for each drive. A red bar means at least 90% is used. Turn on **Folder sizes** in a Files pane to total nested files in the background. Each pane starts with scanning off. Press F5 to recalculate. A ≥ marks a partial total when links, cloud placeholders or inaccessible items were skipped. Paired PCs need the updated version for drive bars and folder totals.
 
 Files remembers each folder's window position, size and display when you move or resize it, navigate away or close it. A missing display falls back to the primary work area. Tabs, split panes and temporary drag navigation keep the current window in place. Paired PCs have separate folder positions.
 
@@ -82,6 +84,8 @@ Right-click items in Files to add them to the transfer shelf. Choose a destinati
 - Ctrl+K searches commands for the current selection, folder and workspace. Ctrl+T opens a tab, Ctrl+W closes it and Ctrl+Shift+T reopens it. F3 switches split view, Tab switches panes, Ctrl+L edits the path and Ctrl+D bookmarks a location. Use Ctrl+F5 to copy or F6 to move to the other pane. Moves require verification support. The Workspace menu saves tabs and pane locations. If a saved computer is unavailable, use Retry after reconnecting to restore just the missing tabs.
 - A drag shows the target PC and folder in the status area. A disconnected pane keeps its device identity and refuses drops. The transfer centre offers pause, resume, priority, limits and cancellation. Right-click empty space and choose **Paste with options** for conflict handling. The default keeps both copies. Older receivers support basic copying with fewer recovery features. A failed verified move can leave copies on both devices. Inspect the history before retrying.
 - Ctrl+Alt+Space opens search by default. Try **type:pdf size:>2M**, **pc:CYLON notes** or **pc:\* date:today**. Results cover up to 30,000 entries in standard personal folders per device. Pin a single-device query as a live desktop portal. Metadata caching and local text indexing are separate options. File changes refresh the affected directories. Visible paired queries refresh every 15 seconds. **content:budget** searches the in-memory index of small text files, limited to 64 KiB each and 8 MiB of source text in total.
+- In **Settings → Motion and gestures → Hot corners**, assign each corner of the dock display independently. All four start off. Hold the pointer in a corner for about half a second to zoom out one step, fit the entire workspace, open Task Manager, toggle the ResDock window overview or send Win+Tab for Task View. Zoom actions fall back to window overview if the 16K workspace is disabled. Leave and return to the corner to toggle back. In fullscreen Remote Desktop, use the local overview or zoom options because Windows shortcuts can be forwarded to the remote PC.
+- Double-click the middle mouse button anywhere to toggle local 16K workspace zoom (or window overview when workspace zoom is off), including over a fullscreen Remote Desktop session. Double-click again to return or choose a preview to switch apps. The active app receives the first click. Disable this shortcut in Settings → Motion and gestures.
 - Use Window overview to filter, tile and activate windows. Right-click a preview to snap, save a custom zone or move to another monitor. Layouts capture visible windows, current dock groups and the last saved Files workspace. Restore positions for running apps, apply groups or focus the dock on those apps separately. Clear dock focus to restore normal brightness.
 - Settings include display selection, icon spacing, zoom, motion and appearance profiles. Custom icon PNGs live in %LOCALAPPDATA%\ResDock\icons. Use the executable stem for the filename, for example notepad.png.
 

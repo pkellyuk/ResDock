@@ -27,6 +27,7 @@ internal partial class WorkspaceView : Window
     WorkspaceCard? held;
     bool dragging;
     bool picking;
+    internal DockOptions? CornerSettings { get; init; }
 
     internal WorkspaceView(ZoomWorkspace workspace, List<ZoomWorkspace.Tile> tiles, Point? pointer, int delta, int motion, int edgePanPercent = 130)
     {
@@ -171,6 +172,13 @@ internal partial class WorkspaceView : Window
         if (gliding) { edgeSince = 0; return; }
         if (Camera.Zoom >= 1 || !IsActive) { edgeSince = 0; return; }
         var pointer = Desktop.Pointer();
+        // Holding an activation corner must not start scrolling the workspace.
+        if (!dragging && CornerSettings is { HasCorners: true } options &&
+            CornerTracker.ActionAt(options, CornerTracker.Hit(workspace.Display.Screen, pointer)) != CornerAction.Off)
+        {
+            edgeSince = 0;
+            return;
+        }
         var p = Surface.PointFromScreen(pointer);
         if (!Surface.IsMouseCaptured && !Surface.IsMouseOver)
         {

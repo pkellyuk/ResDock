@@ -77,6 +77,27 @@ static class BehaviorTest
                 Maintenance.Export(Path.Combine(root, "diagnostics.zip"), root);
                 using (var zip = System.IO.Compression.ZipFile.OpenRead(Path.Combine(root, "diagnostics.zip")))
                     Check(zip.Entries.All(entry => entry.Name == "environment.json" || entry.Name.EndsWith("-health.log")), "diagnostics exclude preferences and identities");
+                Check(!new DockOptions().HasCorners && new DockOptions { HotCorner = true }.Validated() is
+                    { TopLeft: CornerAction.Overview, HotCorner: false }, "corners default off and preserve legacy opt-in");
+                var corners = new CornerTracker();
+                var screen = new Desktop.PixelRect(-1920, -100, 0, 980);
+                var bindings = new DockOptions { TopLeft = CornerAction.ZoomOut, TopRight = CornerAction.FitWorkspace,
+                    BottomLeft = CornerAction.TaskManager, BottomRight = CornerAction.Overview };
+                CornerAction Hit(double x, double y, long now) => corners.Update(bindings, screen, new(x, y), now);
+                Check(Hit(-1920,-100,0) == 0 && Hit(-1920,-100,549) == 0 && Hit(-1920,-100,550) == CornerAction.ZoomOut
+                    && Hit(-1920,-100,3000) == 0, "corner waits and fires only once per visit");
+                Check(Hit(-1,-100,3001) == 0 && Hit(-1,-100,3600) == CornerAction.FitWorkspace &&
+                    Hit(-1920,979,3700) == 0 && Hit(-1920,979,4300) == CornerAction.TaskManager &&
+                    Hit(-1,979,4400) == 0 && Hit(-1,979,5000) == CornerAction.Overview, "four independent corners on offset display");
+                Check(Hit(0,979,5100) == 0 && Hit(-1,979,6000) == 0 && Hit(-1,979,6600) == CornerAction.Overview,
+                    "leaving and returning rearms the corner");
+                var clicks = new MiddleClicks(500, 4, 4);
+                Check(!clicks.Down(10, 10, 1) && !clicks.Up(), "single middle click passes through");
+                Check(clicks.Down(11, 9, 200) && clicks.Up(), "second middle click consumed as a pair");
+                Check(!clicks.Down(10, 10, 240) && !clicks.Up() && !clicks.Down(10, 10, 800) && !clicks.Up()
+                    && !clicks.Down(20, 10, 900) && !clicks.Up(), "triple, slow and distant clicks pass through");
+                clicks.Reset();
+                Check(!clicks.Down(20, 10, 950) && !clicks.Up(), "intervening input cancels double click");
                 Check(prefs.Load() == changed, "all settings round trip");
                 prefs.Save(new());
                 Check(!Desktop.Obstructs(new WindowInteropHelper(dock).Handle, dock.Footprint), "self ignored");
@@ -162,11 +183,13 @@ static class BehaviorTest
                 Check(panel.ThemePicker.SelectedItem as string == "Blue", "theme cancel restores Blue");
                 panel.ThemePicker.SelectedItem = "Light";
                 Check(panel.HoverGroups.IsChecked == true, "hover groups defaults on");
+                Check(panel.MiddleOverview.IsChecked == true, "middle overview defaults on");
+                panel.MiddleOverview.IsChecked = false;
                 panel.HoverGroups.IsChecked = false;
                 panel.SyncPins.IsChecked = false;
                 panel.Reduction.Value = 7;
                 panel.SaveButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                Check(prefs.Load() == new DockOptions(true, false, false, 24, 52, false, 7, "Light", SyncWindowsPins: false, HoverGroups: false), "settings dialog saves reduction and hover preference");
+                Check(prefs.Load() == new DockOptions(true, false, false, 24, 52, false, 7, "Light", SyncWindowsPins: false, HoverGroups: false) { MiddleOverview = false }, "settings dialog saves reduction, hover and middle overview preferences");
                 dock.Configure(new(true, false));
                 dock.ApplyDodge(0, true, false, false);
                 Check(dock.Opacity == 1, "debounce");
@@ -198,6 +221,20 @@ static class BehaviorTest
                 dock.Configure(new());
                 Check(dock.Icon != null && panel.Icon != null, "dock and settings window icons");
                 await CheckClose(dock);
+                var full = new Window { Title = "ResDock fullscreen test", WindowStyle = WindowStyle.None,
+                    WindowState = WindowState.Maximized, Topmost = true, Opacity = .03 };
+                full.Show();
+                full.Activate();
+                await Task.Delay(120);
+                Check(full.IsActive, $"fullscreen test window focused {full.WindowState} {Desktop.GetForegroundWindow()} {new WindowInteropHelper(full).Handle}");
+                dock.ToggleLocalOverview(new WindowInteropHelper(full).Handle);
+                await Task.Delay(150);
+                Check(app.Windows.OfType<WindowOverview>().Single().IsActive, "local overview above fullscreen");
+                dock.ToggleLocalOverview(Desktop.GetForegroundWindow());
+                await Task.Delay(120);
+                Check(full.IsActive && full.WindowState == WindowState.Maximized &&
+                    !app.Windows.OfType<WindowOverview>().Any(), $"return to fullscreen without resizing {full.WindowState} {full.IsActive} {Desktop.GetForegroundWindow()} {new WindowInteropHelper(full).Handle}");
+                full.Close();
                 app.Shutdown(0);
             }
             catch (Exception e) { File.AppendAllText(log, e.ToString()); app.Shutdown(10); }

@@ -24,6 +24,21 @@ public partial class SettingsWindow : Window
         if (!monitors.ContainsKey(value.Monitor)) monitors[value.Monitor] = value.Monitor + " · disconnected";
         DisplayPicker.ItemsSource = monitors;
         SearchShortcut.ItemsSource = new[] { "Ctrl+Alt+Space", "Ctrl+Shift+Space", "Off" };
+        var actions = new Dictionary<CornerAction, string>
+        {
+            [CornerAction.Off] = "Off",
+            [CornerAction.ZoomOut] = "Zoom out",
+            [CornerAction.FitWorkspace] = "Fit entire workspace",
+            [CornerAction.TaskManager] = "Task Manager",
+            [CornerAction.Overview] = "Window overview",
+            [CornerAction.TaskView] = "Task View (Win+Tab)"
+        };
+        foreach (var picker in new[] { TopLeftCorner, TopRightCorner, BottomLeftCorner, BottomRightCorner })
+        {
+            picker.DisplayMemberPath = "Value";
+            picker.SelectedValuePath = "Key";
+            picker.ItemsSource = actions;
+        }
         Populate(value);
         AccentInput.TextChanged += (_, _) => Preview();
         ZoomSlider.ValueChanged += (_, _) => Preview();
@@ -114,7 +129,11 @@ public partial class SettingsWindow : Window
         MotionSlider.Value = v.Motion;
         CustomIcons.IsChecked = v.CustomIcons;
         SnapEdges.IsChecked = v.SnapEdges;
-        HotCorner.IsChecked = v.HotCorner;
+        MiddleOverview.IsChecked = v.MiddleOverview;
+        TopLeftCorner.SelectedValue = v.TopLeft;
+        TopRightCorner.SelectedValue = v.TopRight;
+        BottomLeftCorner.SelectedValue = v.BottomLeft;
+        BottomRightCorner.SelectedValue = v.BottomRight;
         SearchShortcut.SelectedItem = v.SearchShortcut;
         IndexFiles.IsChecked = v.IndexFiles;
         IndexContent.IsChecked = v.IndexContent;
@@ -147,7 +166,12 @@ public partial class SettingsWindow : Window
             EdgePanPercent = (int)EdgePanSlider.Value,
             DesktopGrid = DesktopGrid.IsChecked == true,
             ZoomDesktop = Overlay.IsChecked == true && ZoomDesktop.IsChecked == true,
-            IndexContent = IndexContent.IsChecked == true, Motion = (int)MotionSlider.Value, CustomIcons = CustomIcons.IsChecked == true, SnapEdges = SnapEdges.IsChecked == true, HotCorner = HotCorner.IsChecked == true
+            IndexContent = IndexContent.IsChecked == true, Motion = (int)MotionSlider.Value, CustomIcons = CustomIcons.IsChecked == true, SnapEdges = SnapEdges.IsChecked == true,
+            TopLeft = (CornerAction)(TopLeftCorner.SelectedValue ?? CornerAction.Off),
+            TopRight = (CornerAction)(TopRightCorner.SelectedValue ?? CornerAction.Off),
+            BottomLeft = (CornerAction)(BottomLeftCorner.SelectedValue ?? CornerAction.Off),
+            BottomRight = (CornerAction)(BottomRightCorner.SelectedValue ?? CornerAction.Off),
+            MiddleOverview = MiddleOverview.IsChecked == true
         };
     void Preview()
     {

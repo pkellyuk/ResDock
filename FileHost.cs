@@ -5,6 +5,8 @@ namespace ResDock;
 
 internal record FileEntry(string FullPath, bool Folder, long Length, long Modified)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long Capacity { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long Free { get; init; }
     public string Name => Path.GetFileName(FullPath) is { Length: > 0 } name ? name : FullPath;
     public string Detail => Folder ? "Folder" : Length < 1024 ? $"{Length} B" : Length < 1048576 ?
         $"{Length / 1024d:N1} KB" : $"{Length / 1048576d:N1} MB";
@@ -13,6 +15,7 @@ internal record FileRequest(string Op, string Path, string? Name = null, long Le
     long Offset = 0, int Size = 0, long Modified = 0, string? Token = null, string? Hash = null, FileEntry? Existing = null, bool Pages = false);
 internal record FileReply(FileEntry[]? Items = null, string? Value = null, string? Error = null, bool More = false)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public FolderSize? Size { get; init; }
     [JsonIgnore] public byte[]? Data { get; set; }
 
     // Keep each JSON frame small on both TLS and component pipes. The consumer
@@ -108,7 +111,7 @@ internal sealed partial class FileHost : IDisposable
     }
     internal static FileEntry[] List(string folder, bool copying = false, CancellationToken token = default)
     {
-        if (folder == "") return DriveInfo.GetDrives().Where(LocalDrive).Select(d => new FileEntry(d.Name, true, 0, 0)).ToArray();
+        if (folder == "") return DriveInfo.GetDrives().Where(LocalDrive).Select(DriveEntry).ToArray();
         var items = new List<FileEntry>();
         foreach (var file in new DirectoryInfo(Local(folder)).EnumerateFileSystemInfos())
         {
@@ -169,6 +172,7 @@ internal sealed partial class FileHost : IDisposable
         var path = Local(r.Path);
         switch (r.Op)
         {
+            case "folder-size": return (new() { Size = MeasureFolder(path, ct) }, null);
             case "info": return (new([Info(path)]), null);
             case "read":
                 var file = Info(path);

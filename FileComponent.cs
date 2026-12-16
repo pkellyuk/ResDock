@@ -122,6 +122,14 @@ internal sealed partial class FileSession
                     pipe!.Send(new("ready"));
                     break;
                 case "theme": DockWindow.ApplyTheme(m.Options!); break;
+                case "toggle-workspace" or "corner-fit" or "corner-zoom" when role == "desktop":
+                    ToggleWorkspace(Desktop.GetForegroundWindow(), m.Op switch
+                    {
+                        "corner-fit" => CornerAction.FitWorkspace,
+                        "corner-zoom" => CornerAction.ZoomOut,
+                        _ => null
+                    });
+                    break;
                 case "zoom-desktop" when role == "desktop": ShowWorkspace(); break;
                 case "devices":
                     peers = m.Devices!;
@@ -152,7 +160,7 @@ internal sealed partial class FileSession
                     foreach (var b in browsers.ToArray()) b.Refresh();
                     break;
                 case "request" when role == "transfer":
-                    if (m.Source == null || m.Request?.Op is not ("list" or "folder" or "rename" or "delete" or "read" or "info" or "search"))
+                    if (m.Source == null || m.Request?.Op is not ("list" or "folder-size" or "folder" or "rename" or "delete" or "read" or "info" or "search"))
                         throw new IOException("Invalid file operation.");
                     if (m.Request.Op == "read" && (m.Request.Size <= 0 || m.Request.Size > FileHost.Chunk))
                         throw new IOException("Preview exceeds the limit.");

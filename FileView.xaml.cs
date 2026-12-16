@@ -8,7 +8,7 @@ namespace ResDock;
 
 internal partial class FileView : UserControl, IDisposable
 {
-    internal record Row(FileEntry File, ImageSource? Icon, bool Alias = false, FileLabel? Label = null, RecycleBin.Entry? Deleted = null)
+    internal sealed partial record Row(FileEntry File, ImageSource? Icon, bool Alias = false, FileLabel? Label = null, RecycleBin.Entry? Deleted = null)
     {
         public string Name => Deleted?.Name ?? File.Name;
         public string? OriginalFolder => Deleted?.From;
@@ -17,7 +17,7 @@ internal partial class FileView : UserControl, IDisposable
         public bool Shortcut => Alias || Extension is "LNK" or "URL";
         public string Kind => Icon != null ? "Native" : !File.Folder ? "File" :
             Path.GetPathRoot(File.FullPath) == File.FullPath ? "Drive" : "Folder";
-        public string Detail => Label?.Tag ?? Description;
+        public string Detail => HasCapacity ? Space : ScanText ?? Label?.Tag ?? Description;
         public string Description => Kind == "Drive" ? "Local drive" : Shortcut ? "Shortcut" : File.Detail;
         public string Extension => Path.GetExtension(Name).TrimStart('.').ToUpperInvariant() is { Length: > 0 and <= 5 } ext ? ext : "FILE";
         public string Tint => Extension switch
@@ -80,6 +80,7 @@ internal partial class FileView : UserControl, IDisposable
         revision++;
         EndSpring(true);
         preview?.Close();
+        StopSizes();
         listing?.Cancel();
     }
 
@@ -92,6 +93,7 @@ internal partial class FileView : UserControl, IDisposable
         {
             // An unavailable remote pane must never become a local drop target.
             revision++;
+            StopSizes();
             listing?.Cancel();
             preview?.Close();
             ClearDropHint();
@@ -136,6 +138,7 @@ internal partial class FileView : UserControl, IDisposable
         Heading.Text = folder == RecycleBin.Location ? "Recycle Bin" : folder == null ? "Desktop" : folder == "" ? computer?.Name ?? "This PC" :
             Path.GetFileName(folder) is { Length: > 0 } name ? name : folder;
         int version = ++revision;
+        StopSizes();
         listing?.Cancel();
         using var current = listing = new CancellationTokenSource();
         var started = Environment.TickCount64;
@@ -143,6 +146,7 @@ internal partial class FileView : UserControl, IDisposable
         peer = computer == null ? null : dock.Peers.FirstOrDefault(p => p.Id == computer.Id) ?? computer;
         computer = peer;
         Location.Text = InBin ? "Recycle Bin" : folder == null ? "Desktop" : $"{computer?.Name ?? "This PC"}   {folder}";
+        FolderSizes.Visibility = InBin ? Visibility.Collapsed : Visibility.Visible;
         Actions.Visibility = InBin ? Visibility.Collapsed : Visibility.Visible;
         BinActions.Visibility = InBin ? Visibility.Visible : Visibility.Collapsed;
         EmptyBinMessage.Visibility = Visibility.Collapsed;
@@ -182,6 +186,7 @@ internal partial class FileView : UserControl, IDisposable
                     if (dock.Library.Labels.TryGetValue(LabelKey(computer, rows[i].File.FullPath), out var label))
                         rows[i] = rows[i] with { Label = label };
             Present(rows);
+            StartSizes();
             dock.Remember(LocationRef.From(this));
             ApplyFilter();
         }
